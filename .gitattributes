@@ -1,0 +1,32 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# C# files
+*.cs text diff=csharp
+*.csx text diff=csharp
+*.vb text
+
+# Script files
+*.sh text eol=lf
+*.ps1 text eol=crlf
+
+# Web files
+*.html text diff=html
+*.css text diff=css
+*.js text
+*.json text
+*.razor text
+
+# Documentation
+*.md text
+*.txt text
+
+# Binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.dll binary
+*.exe binary
+*.zip binary
