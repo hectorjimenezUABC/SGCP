@@ -1,0 +1,156 @@
+@page "/calendarios/crear"
+@page "/calendarios/editar/{Id:int}"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using SGCP.Models
+@inject SgcpDbContext DbContext
+@inject NavigationManager Navigation
+@inject IToastService ToastService
+@attribute [Authorize(Roles = "Administrador")]
+
+<PageTitle>@(Id == null ? "Nuevo Calendario" : "Editar Calendario")</PageTitle>
+
+<style>
+    .form-container {
+        max-width: 700px;
+        margin: 40px auto;
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    .form-header {
+        background: linear-gradient(135deg, #00753E 0%, #009e52 100%);
+        color: white;
+        padding: 32px;
+        border-radius: 16px 16px 0 0;
+        box-shadow: 0 4px 20px rgba(0,117,62,0.2);
+    }
+
+    .form-header h4 {
+        margin: 0;
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: -0.5px;
+    }
+
+    .form-card {
+        background: white;
+        border-radius: 0 0 16px 16px;
+        box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+        overflow: hidden;
+    }
+</style>
+
+<div class="form-container">
+    <div class="form-header">
+        <h4>@(Id == null ? "✨ Nuevo Calendario" : "✏️ Editar Calendario")</h4>
+    </div>
+    
+    <MudCard Class="form-card" Elevation="0">
+        <MudCardContent Style="padding: 32px;">
+            <EditForm Model="@calendario" OnValidSubmit="GuardarCalendario">
+                <DataAnnotationsValidator />
+
+                <MudTextField @bind-Value="calendario.NombreCalendario" 
+                              Label="Nombre del Calendario" 
+                              Variant="Variant.Outlined" 
+                              Required="true" 
+                              Class="mb-5"
+                              Style="font-size: 16px;" />
+
+                <MudSelect T="string" 
+                           Label="Estado" 
+                           @bind-Value="calendario.EstadoCalendario" 
+                           Required="true"
+                           Variant="Variant.Outlined"
+                           Style="font-size: 16px;">
+                    <MudSelectItem Value="@("Activo")">✅ Activo</MudSelectItem>
+                    <MudSelectItem Value="@("Inactivo")">⏸️ Inactivo</MudSelectItem>
+                </MudSelect>
+            </EditForm>
+        </MudCardContent>
+        <MudCardActions Style="padding: 24px 32px; background: #f8f9fa; border-top: 1px solid #e0e0e0;">
+            <MudButton Variant="Variant.Filled" 
+                       Color="Color.Success" 
+                       OnClick="GuardarCalendario" 
+                       StartIcon="@Icons.Material.Filled.Save"
+                       Size="Size.Large"
+                       Style="font-weight: 600; padding: 12px 32px; text-transform: none; font-size: 15px;">
+                Guardar Calendario
+            </MudButton>
+            <MudButton Variant="Variant.Outlined" 
+                       Color="Color.Default" 
+                       OnClick="Cancelar" 
+                       StartIcon="@Icons.Material.Filled.Cancel"
+                       Size="Size.Large"
+                       Style="font-weight: 600; padding: 12px 32px; text-transform: none; font-size: 15px;">
+                Cancelar
+            </MudButton>
+        </MudCardActions>
+    </MudCard>
+</div>
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    private CalendariosFiad calendario = new() { EstadoCalendario = "Activo" };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id.HasValue)
+        {
+            var calendarioExistente = await DbContext.CalendariosFiads.FindAsync(Id.Value);
+            if (calendarioExistente != null)
+            {
+                calendario = calendarioExistente;
+            }
+            else
+            {
+                Navigation.NavigateTo("/calendarios");
+            }
+        }
+    }
+
+    private async Task GuardarCalendario()
+    {
+        // Validar que no haya otro calendario activo si este se está marcando como activo
+        if (calendario.EstadoCalendario == "Activo")
+        {
+            var otroCalendarioActivo = await DbContext.CalendariosFiads
+                .Where(c => c.EstadoCalendario == "Activo" && c.IdCalendario != calendario.IdCalendario)
+                .FirstOrDefaultAsync();
+
+            if (otroCalendarioActivo != null)
+            {
+                ToastService.ShowError($"Ya existe un calendario activo: {otroCalendarioActivo.NombreCalendario}. Solo puede haber un calendario activo a la vez.");
+                
+                // Recargar el calendario desde la base de datos para descartar cambios
+                if (Id.HasValue)
+                {
+                    var entry = DbContext.Entry(calendario);
+                    await entry.ReloadAsync();
+                }
+                return;
+            }
+        }
+
+        if (Id.HasValue)
+        {
+            DbContext.CalendariosFiads.Update(calendario);
+            ToastService.ShowSuccess("Calendario actualizado exitosamente");
+        }
+        else
+        {
+            DbContext.CalendariosFiads.Add(calendario);
+            ToastService.ShowSuccess("Calendario creado exitosamente");
+        }
+
+        await DbContext.SaveChangesAsync();
+        Navigation.NavigateTo("/calendarios");
+    }
+
+    private void Cancelar()
+    {
+        Navigation.NavigateTo("/calendarios");
+    }
+}

@@ -1,0 +1,172 @@
+@page "/eventos/crear"
+@page "/eventos/editar/{Id:int}"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using SGCP.Models
+@inject SgcpDbContext DbContext
+@inject NavigationManager Navigation
+@inject IToastService ToastService
+@attribute [Authorize(Roles = "Administrador")]
+
+<PageTitle>@(Id == null ? "Nuevo Evento" : "Editar Evento")</PageTitle>
+
+<div style="display: flex; align-items: center; margin-bottom: 20px;">
+    <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Color="Color.Success" OnClick="Cancelar" Style="margin-right: 10px;" />
+    <h4 style="color: #00753E; font-weight: 600; margin: 0;">@(Id == null ? "Nuevo Evento FIAD" : "Editar Evento FIAD")</h4>
+</div>
+
+<MudPaper Style="padding: 30px; border-radius: 8px; border: 1px solid #ddd;">
+    <EditForm Model="@evento" OnValidSubmit="GuardarEvento">
+        <DataAnnotationsValidator />
+
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="6">
+                <MudSelect T="int" Label="Período" @bind-Value="evento.IdPeriodo" Variant="Variant.Outlined" Required="true">
+                    @if (periodos != null)
+                    {
+                        @foreach (var periodo in periodos)
+                        {
+                            <MudSelectItem Value="@periodo.Id">@periodo.CicloPeriodo - @periodo.FechaInicioPeriodo.ToString("dd/MM/yyyy")</MudSelectItem>
+                        }
+                    }
+                </MudSelect>
+            </MudItem>
+
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="evento.NombreEvento" Label="Nombre del Evento" 
+                              Variant="Variant.Outlined" Required="true" />
+            </MudItem>
+
+            <MudItem xs="12" md="6">
+                <MudSelect T="string" Label="📋 Categoría del Evento" @bind-Value="evento.CategoriaEvento" 
+                           Variant="Variant.Outlined" Required="true">
+                    <MudSelectItem Value="@("Académico")">🎓 Académico (Clases, Exámenes, Eventos Escolares)</MudSelectItem>
+                    <MudSelectItem Value="@("Administrativo")">📄 Administrativo (Pagos, Evaluaciones, Trámites)</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+
+            <MudItem xs="12" md="4">
+                <MudDatePicker Label="Fecha Inicio" @bind-Date="fechaInicio" DateFormat="dd/MM/yyyy" 
+                               Variant="Variant.Outlined" Required="true" />
+            </MudItem>
+
+            <MudItem xs="12" md="4">
+                <MudDatePicker Label="Fecha Fin" @bind-Date="fechaFin" DateFormat="dd/MM/yyyy" 
+                               Variant="Variant.Outlined" Required="true" />
+            </MudItem>
+
+            <MudItem xs="12" md="4">
+                <MudTimePicker Label="Hora de Inicio" @bind-Time="horaInicio" 
+                               Variant="Variant.Outlined" Required="true" />
+            </MudItem>
+
+            <MudItem xs="12" md="4">
+                <MudTimePicker Label="Hora de Fin" @bind-Time="horaFin" 
+                               Variant="Variant.Outlined" Required="true" />
+            </MudItem>
+        </MudGrid>
+
+        <div style="margin-top: 30px; display: flex; gap: 15px;">
+            <MudButton Variant="Variant.Filled" Color="Color.Success" ButtonType="ButtonType.Submit" 
+                       StartIcon="@Icons.Material.Filled.Save">
+                Guardar
+            </MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="Cancelar" 
+                       StartIcon="@Icons.Material.Filled.Cancel">
+                Cancelar
+            </MudButton>
+        </div>
+    </EditForm>
+</MudPaper>
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    private EventosFiad evento = new();
+    private List<Periodo>? periodos;
+    
+    private DateTime? fechaInicio;
+    private DateTime? fechaFin;
+    private TimeSpan? horaInicio;
+    private TimeSpan? horaFin;
+
+    protected override async Task OnInitializedAsync()
+    {
+        periodos = await DbContext.Periodos
+            .OrderByDescending(p => p.FechaInicioPeriodo)
+            .ToListAsync();
+
+        if (Id.HasValue)
+        {
+            var eventoExistente = await DbContext.EventosFiads.FindAsync(Id.Value);
+            if (eventoExistente != null)
+            {
+                evento = eventoExistente;
+                fechaInicio = evento.FechaInicio;
+                fechaFin = evento.FechaFin;
+                horaInicio = evento.HoraInicio.ToTimeSpan();
+                horaFin = evento.HoraFin.ToTimeSpan();
+            }
+            else
+            {
+                Navigation.NavigateTo("/eventos");
+            }
+        }
+        else
+        {
+            // Valores por defecto para nuevo evento
+            fechaInicio = DateTime.Today;
+            fechaFin = DateTime.Today;
+            horaInicio = new TimeSpan(8, 0, 0);
+            horaFin = new TimeSpan(9, 0, 0);
+        }
+    }
+
+    private async Task GuardarEvento()
+    {
+        // Validar campos requeridos
+        if (!horaInicio.HasValue)
+        {
+            ToastService.ShowError("La hora de inicio es requerida");
+            return;
+        }
+
+        if (!horaFin.HasValue)
+        {
+            ToastService.ShowError("La hora de fin es requerida");
+            return;
+        }
+
+        // Validar que hora fin sea después de hora inicio
+        if (horaFin.Value <= horaInicio.Value)
+        {
+            ToastService.ShowError("La hora de fin debe ser después de la hora de inicio");
+            return;
+        }
+
+        if (fechaInicio.HasValue) evento.FechaInicio = fechaInicio.Value;
+        if (fechaFin.HasValue) evento.FechaFin = fechaFin.Value;
+        if (horaInicio.HasValue) evento.HoraInicio = TimeOnly.FromTimeSpan(horaInicio.Value);
+        if (horaFin.HasValue) evento.HoraFin = TimeOnly.FromTimeSpan(horaFin.Value);
+
+        if (Id.HasValue)
+        {
+            DbContext.EventosFiads.Update(evento);
+            ToastService.ShowSuccess("Evento actualizado exitosamente");
+        }
+        else
+        {
+            DbContext.EventosFiads.Add(evento);
+            ToastService.ShowSuccess("Evento creado exitosamente");
+        }
+
+        await DbContext.SaveChangesAsync();
+        Navigation.NavigateTo("/eventos");
+    }
+
+    private void Cancelar()
+    {
+        Navigation.NavigateTo("/eventos");
+    }
+}

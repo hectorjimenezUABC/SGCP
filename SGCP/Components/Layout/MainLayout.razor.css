@@ -1,0 +1,86 @@
+.page {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+main {
+    flex: 1;
+}
+
+.sidebar {
+    background-color: #f8f9fa;
+    width: 250px;
+    position: fixed;
+    height: 100vh;
+    overflow-y: auto;
+    padding-top: 1rem;
+}
+
+main {
+    margin-left: 250px;
+}
+
+.top-row {
+    background-color: #fff;
+    border-bottom: 1px solid #d6d5d5;
+    justify-content: flex-end;
+    height: 3.5rem;
+    display: flex;
+    align-items: center;
+}
+
+    .top-row a {
+        margin-left: 1.5rem;
+        text-decoration: none;
+        color: #495057;
+    }
+
+        .top-row a:hover {
+            color: #007bff;
+        }
+
+.content {
+    padding-top: 1.1rem;
+}
+
+.nav-link {
+    color: #495057;
+    border-radius: 4px;
+    height: 3rem;
+    display: flex;
+    align-items: center;
+    line-height: 3rem;
+}
+
+    .nav-link:hover {
+        background-color: rgba(0,0,0,.1);
+        color: #007bff;
+    }
+
+    .nav-link.active {
+        background-color: #007bff;
+        color: white;
+    }
+
+#blazor-error-ui {
+    color-scheme: light only;
+    background: lightyellow;
+    bottom: 0;
+    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
+    box-sizing: border-box;
+    display: none;
+    left: 0;
+    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 1000;
+}
+
+    #blazor-error-ui .dismiss {
+        cursor: pointer;
+        position: absolute;
+        right: 0.75rem;
+        top: 0.5rem;
+    }

@@ -1,0 +1,23 @@
+@page "/Account/Manage/Logout"
+
+@using Microsoft.AspNetCore.Identity
+@using SGCP.Data
+
+@inject SignInManager<ApplicationUser> SignInManager
+@inject NavigationManager Navigation
+
+<PageTitle>Cerrar Sesión</PageTitle>
+
+<MudText Typo="Typo.h6">Cerrando sesión...</MudText>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        if (SignInManager is not null)
+        {
+            await SignInManager.SignOutAsync();
+        }
+        
+        Navigation.NavigateTo("/", forceLoad: true);
+    }
+}

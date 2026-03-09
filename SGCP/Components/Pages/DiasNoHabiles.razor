@@ -1,0 +1,164 @@
+@page "/diasnohables"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using SGCP.Models
+@inject SgcpDbContext DbContext
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@inject IToastService ToastService
+@attribute [Authorize(Roles = "Administrador,Consultor")]
+
+<PageTitle>Días No Hábiles</PageTitle>
+
+<div style="display: flex; align-items: center; gap: 10px; margin-bottom: 30px;">
+    <MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Large" Style="color: #00753E; cursor: pointer;" @onclick="Regresar" />
+    <MudText Typo="Typo.h4" Style="margin: 0; color: #00753E; font-weight: 600;">Gestión de Días No Hábiles</MudText>
+</div>
+
+<MudPaper Elevation="0" Style="border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden;">
+    <div style="background-color: #00753E; padding: 15px 20px;">
+        <MudText Typo="Typo.h6" Style="color: white; margin: 0; font-weight: 600;">LISTADO DE DÍAS NO HÁBILES</MudText>
+    </div>
+            <div style="padding: 20px;">
+                <div style="display: flex; margin-bottom: 20px; justify-content: flex-end;">
+                    <div style="display: flex; gap: 15px; align-items: center;">
+                        <AuthorizeView Roles="Administrador">
+                            <Authorized>
+                                <MudButton Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" Color="Color.Success"
+                                           OnClick="NuevoDia" Style="height: 56px;">
+                                    Nuevo Día No Hábil
+                                </MudButton>
+                            </Authorized>
+                        </AuthorizeView>
+                        <MudTextField @bind-Value="searchText" @bind-Value:event="oninput" @onkeyup="@(() => Buscar())" Placeholder="Buscar por motivo" Variant="Variant.Outlined" 
+                                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                                      Style="width: 300px;" />
+                    </div>
+                </div>                <MudText Typo="Typo.body2" Style="margin-bottom: 15px; color: #666;">
+                    Existen: @(diasFiltrados?.Count ?? 0) días no hábiles.
+                </MudText>
+
+                @if (dias == null)
+                {
+                    <MudProgressCircular Color="Color.Success" Indeterminate="true" />
+                }
+                else if (!diasFiltrados.Any())
+                {
+                    <MudTable Items="@(new List<DiasNoHabile>())" Elevation="0" Style="border: 1px solid #e0e0e0;">
+                        <HeaderContent>
+                            <MudTh Style="background-color: #f5f5f5; font-weight: 600;">FECHA</MudTh>
+                            <MudTh Style="background-color: #f5f5f5; font-weight: 600;">MOTIVO</MudTh>
+                            <AuthorizeView Roles="Administrador">
+                                <Authorized>
+                                    <MudTh Style="background-color: #f5f5f5; font-weight: 600;">ACCIONES</MudTh>
+                                </Authorized>
+                            </AuthorizeView>
+                        </HeaderContent>
+                        <NoRecordsContent>
+                            <div style="text-align: center; padding: 40px; color: #999;">
+                                <MudIcon Icon="@Icons.Material.Filled.SearchOff" Size="Size.Large" Style="margin-bottom: 10px;" />
+                                <MudText Typo="Typo.body1">No hay días no hábiles registrados</MudText>
+                            </div>
+                        </NoRecordsContent>
+                    </MudTable>
+                }
+                else
+                {
+                    <MudTable Items="@diasFiltrados" Elevation="0" Style="border: 1px solid #e0e0e0;">
+                        <HeaderContent>
+                            <MudTh Style="background-color: #f5f5f5; font-weight: 600;">FECHA</MudTh>
+                            <MudTh Style="background-color: #f5f5f5; font-weight: 600;">MOTIVO</MudTh>
+                            <AuthorizeView Roles="Administrador">
+                                <Authorized>
+                                    <MudTh Style="background-color: #f5f5f5; font-weight: 600;">ACCIONES</MudTh>
+                                </Authorized>
+                            </AuthorizeView>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd DataLabel="FECHA">@context.Fecha.ToString("dd/MM/yyyy")</MudTd>
+                            <MudTd DataLabel="MOTIVO">@context.Motivo</MudTd>
+                            <AuthorizeView Roles="Administrador" Context="auth">
+                                <Authorized>
+                                    <MudTd DataLabel="ACCIONES">
+                                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small"
+                                                       OnClick="@(() => EditarDia(context.IdDiaNoHabil))" />
+                                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                                       OnClick="@(() => EliminarDia(context))" />
+                                    </MudTd>
+                                </Authorized>
+                            </AuthorizeView>
+                        </RowTemplate>
+                    </MudTable>
+                }
+            </div>
+</MudPaper>
+
+@code {
+    private List<DiasNoHabile>? dias;
+    private List<DiasNoHabile>? diasFiltrados;
+    private string searchText = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarDias();
+    }
+
+    private async Task CargarDias()
+    {
+        dias = await DbContext.DiasNoHabiles
+            .Include(d => d.IdPeriodoNavigation)
+            .OrderBy(d => d.Fecha)
+            .ToListAsync();
+        diasFiltrados = dias;
+    }
+
+    private void Buscar()
+    {
+        if (dias == null) return;
+
+        if (string.IsNullOrWhiteSpace(searchText))
+        {
+            diasFiltrados = dias;
+        }
+        else
+        {
+            diasFiltrados = dias
+                .Where(d => d.Motivo.Contains(searchText, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    private void Regresar()
+    {
+        Navigation.NavigateTo("/");
+    }
+
+    private void VerCalendario()
+    {
+        Navigation.NavigateTo("/calendario");
+    }
+
+    private void NuevoDia()
+    {
+        Navigation.NavigateTo("/diasnohables/crear");
+    }
+
+    private void EditarDia(int id)
+    {
+        Navigation.NavigateTo($"/diasnohables/editar/{id}");
+    }
+
+    private async Task EliminarDia(DiasNoHabile dia)
+    {
+        var confirmed = await JS.InvokeAsync<bool>("confirm", $"¿Está seguro de eliminar el día no hábil del {dia.Fecha.ToString("dd/MM/yyyy")}?");
+
+        if (confirmed)
+        {
+            DbContext.DiasNoHabiles.Remove(dia);
+            await DbContext.SaveChangesAsync();
+            ToastService.ShowSuccess("Día no hábil eliminado exitosamente");
+            await CargarDias();
+            Buscar();
+        }
+    }
+}

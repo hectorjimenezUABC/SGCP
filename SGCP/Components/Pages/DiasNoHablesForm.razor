@@ -1,0 +1,145 @@
+@page "/diasnohables/crear"
+@page "/diasnohables/editar/{Id:int}"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using SGCP.Models
+@inject SgcpDbContext DbContext
+@inject NavigationManager Navigation
+@inject IToastService ToastService
+@attribute [Authorize(Roles = "Administrador")]
+
+<PageTitle>@(Id == null ? "Nuevo Día No Hábil" : "Editar Día No Hábil")</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">@(Id == null ? "Nuevo Día No Hábil" : "Editar Día No Hábil")</MudText>
+
+<MudCard>
+    <MudCardContent>
+        <EditForm Model="@dia" OnValidSubmit="GuardarDia">
+            <DataAnnotationsValidator />
+
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int" Label="Período" @bind-Value="dia.IdPeriodo" Required="true">
+                        @if (periodos != null)
+                        {
+                            @foreach (var periodo in periodos)
+                            {
+                                <MudSelectItem Value="@periodo.Id">@periodo.CicloPeriodo - @periodo.FechaInicioPeriodo.ToString("dd/MM/yyyy")</MudSelectItem>
+                            }
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                <MudItem xs="12" md="6">
+                    <MudDatePicker Label="Fecha" @bind-Date="fecha" DateFormat="dd/MM/yyyy" Required="true" />
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="dia.Motivo" Label="Motivo" 
+                                  Variant="Variant.Outlined" Lines="3" Required="true" />
+                </MudItem>
+            </MudGrid>
+        </EditForm>
+    </MudCardContent>
+    <MudCardActions>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GuardarDia" 
+                   StartIcon="@Icons.Material.Filled.Save">
+            Guardar
+        </MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Secondary" OnClick="Cancelar" 
+                   StartIcon="@Icons.Material.Filled.Cancel">
+            Cancelar
+        </MudButton>
+    </MudCardActions>
+</MudCard>
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    private DiasNoHabile dia = new();
+    private List<Periodo>? periodos;
+    private DateTime? fecha;
+
+    protected override async Task OnInitializedAsync()
+    {
+        periodos = await DbContext.Periodos
+            .OrderByDescending(p => p.FechaInicioPeriodo)
+            .ToListAsync();
+
+        if (Id.HasValue)
+        {
+            var diaExistente = await DbContext.DiasNoHabiles.FindAsync(Id.Value);
+            if (diaExistente != null)
+            {
+                dia = diaExistente;
+                fecha = dia.Fecha;
+            }
+            else
+            {
+                Navigation.NavigateTo("/diasnohables");
+            }
+        }
+    }
+
+    private async Task GuardarDia()
+    {
+        // Validar campos requeridos
+        if (!fecha.HasValue)
+        {
+            ToastService.ShowError("La fecha es requerida");
+            return;
+        }
+
+        if (dia.IdPeriodo == 0)
+        {
+            ToastService.ShowError("Debe seleccionar un período");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(dia.Motivo))
+        {
+            ToastService.ShowError("El motivo es requerido");
+            return;
+        }
+
+        dia.Fecha = fecha.Value;
+
+        // Validar que la fecha esté dentro del rango del período seleccionado
+        var periodoSeleccionado = await DbContext.Periodos.FindAsync(dia.IdPeriodo);
+        if (periodoSeleccionado != null)
+        {
+            if (dia.Fecha < periodoSeleccionado.FechaInicioPeriodo || dia.Fecha > periodoSeleccionado.FechaFinalPeriodo)
+            {
+                ToastService.ShowError($"La fecha debe estar dentro del período seleccionado ({periodoSeleccionado.FechaInicioPeriodo:dd/MM/yyyy} - {periodoSeleccionado.FechaFinalPeriodo:dd/MM/yyyy})");
+                return;
+            }
+        }
+
+        try
+        {
+            if (Id.HasValue)
+            {
+                DbContext.DiasNoHabiles.Update(dia);
+                ToastService.ShowSuccess("Día no hábil actualizado exitosamente");
+            }
+            else
+            {
+                DbContext.DiasNoHabiles.Add(dia);
+                ToastService.ShowSuccess("Día no hábil creado exitosamente");
+            }
+
+            await DbContext.SaveChangesAsync();
+            Navigation.NavigateTo("/diasnohables");
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"Error al guardar: {ex.Message}");
+        }
+    }
+
+    private void Cancelar()
+    {
+        Navigation.NavigateTo("/diasnohables");
+    }
+}

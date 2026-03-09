@@ -1,0 +1,168 @@
+@page "/calendarios"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using SGCP.Models
+@inject SgcpDbContext DbContext
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@inject IToastService ToastService
+@attribute [Authorize(Roles = "Administrador,Consultor")]
+
+<PageTitle>Calendarios FIAD</PageTitle>
+
+<div style="display: flex; align-items: center; gap: 10px; margin-bottom: 30px;">
+    <MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Large" Style="color: #00753E; cursor: pointer;" @onclick="Regresar" />
+    <MudText Typo="Typo.h4" Style="margin: 0; color: #00753E; font-weight: 600;">Gestión de Calendarios FIAD</MudText>
+</div>
+
+<MudPaper Elevation="0" Style="border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden;">
+    <div style="background-color: #00753E; padding: 15px 20px;">
+        <MudText Typo="Typo.h6" Style="color: white; margin: 0; font-weight: 600;">LISTADO DE CALENDARIOS</MudText>
+    </div>
+            <div style="padding: 20px;">
+                <div style="display: flex; margin-bottom: 20px; justify-content: flex-end;">
+                    <div style="display: flex; gap: 15px; align-items: center;">
+                        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CalendarMonth" Color="Color.Primary"
+                                   OnClick="VerCalendario" Style="height: 56px;">
+                            Calendario
+                        </MudButton>
+                        <AuthorizeView Roles="Administrador">
+                            <Authorized>
+                                <MudButton Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" Color="Color.Success"
+                                           OnClick="NuevoCalendario" Style="height: 56px;">
+                                    Nuevo Calendario
+                                </MudButton>
+                            </Authorized>
+                        </AuthorizeView>
+                        <MudTextField @bind-Value="searchText" @bind-Value:event="oninput" @onkeyup="@(() => Buscar())" Placeholder="Buscar por nombre" Variant="Variant.Outlined" 
+                                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                                      Style="width: 300px;" />
+                    </div>
+                </div>                <MudText Typo="Typo.body2" Style="margin-bottom: 15px; color: #666;">
+                    Existen: @(calendariosFiltrados?.Count ?? 0) calendarios.
+                </MudText>
+
+                @if (calendarios == null)
+                {
+                    <MudProgressCircular Color="Color.Success" Indeterminate="true" />
+                }
+                else if (!calendariosFiltrados.Any())
+                {
+                    <MudTable Items="@(new List<CalendariosFiad>())" Elevation="0" Style="border: 1px solid #e0e0e0;">
+                        <HeaderContent>
+                            <MudTh Style="background-color: #f5f5f5; font-weight: 600;">NOMBRE</MudTh>
+                            <MudTh Style="background-color: #f5f5f5; font-weight: 600;">ESTADO</MudTh>
+                            <AuthorizeView Roles="Administrador">
+                                <Authorized>
+                                    <MudTh Style="background-color: #f5f5f5; font-weight: 600;">ACCIONES</MudTh>
+                                </Authorized>
+                            </AuthorizeView>
+                        </HeaderContent>
+                        <NoRecordsContent>
+                            <div style="text-align: center; padding: 40px; color: #999;">
+                                <MudIcon Icon="@Icons.Material.Filled.SearchOff" Size="Size.Large" Style="margin-bottom: 10px;" />
+                                <MudText Typo="Typo.body1">No hay calendarios registrados</MudText>
+                            </div>
+                        </NoRecordsContent>
+                    </MudTable>
+                }
+                else
+                {
+                    <MudTable Items="@calendariosFiltrados" Elevation="0" Style="border: 1px solid #e0e0e0;">
+                        <HeaderContent>
+                            <MudTh Style="background-color: #f5f5f5; font-weight: 600;">NOMBRE</MudTh>
+                            <MudTh Style="background-color: #f5f5f5; font-weight: 600;">ESTADO</MudTh>
+                            <AuthorizeView Roles="Administrador">
+                                <Authorized>
+                                    <MudTh Style="background-color: #f5f5f5; font-weight: 600;">ACCIONES</MudTh>
+                                </Authorized>
+                            </AuthorizeView>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd DataLabel="NOMBRE">@context.NombreCalendario</MudTd>
+                            <MudTd DataLabel="ESTADO">
+                                <MudChip T="string" Size="Size.Small" Color="@(context.EstadoCalendario == "Activo" ? Color.Success : Color.Default)">
+                                    @context.EstadoCalendario
+                                </MudChip>
+                            </MudTd>
+                            <AuthorizeView Roles="Administrador" Context="auth">
+                                <Authorized>
+                                    <MudTd DataLabel="ACCIONES">
+                                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small"
+                                                       OnClick="@(() => EditarCalendario(context.IdCalendario))" />
+                                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                                       OnClick="@(() => EliminarCalendario(context))" />
+                                    </MudTd>
+                                </Authorized>
+                            </AuthorizeView>
+                        </RowTemplate>
+                    </MudTable>
+                }
+            </div>
+</MudPaper>
+
+@code {
+    private List<CalendariosFiad>? calendarios;
+    private List<CalendariosFiad> calendariosFiltrados = new();
+    private string searchText = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarCalendarios();
+    }
+
+    private async Task CargarCalendarios()
+    {
+        calendarios = await DbContext.CalendariosFiads.ToListAsync();
+        calendariosFiltrados = calendarios;
+    }
+
+    private void Buscar()
+    {
+        if (calendarios == null) return;
+
+        if (string.IsNullOrWhiteSpace(searchText))
+        {
+            calendariosFiltrados = calendarios;
+        }
+        else
+        {
+            calendariosFiltrados = calendarios
+                .Where(c => c.NombreCalendario.Contains(searchText, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    private void NuevoCalendario()
+    {
+        Navigation.NavigateTo("/calendarios/crear");
+    }
+
+    private void EditarCalendario(int id)
+    {
+        Navigation.NavigateTo($"/calendarios/editar/{id}");
+    }
+
+    private async Task EliminarCalendario(CalendariosFiad calendario)
+    {
+        var confirmed = await JS.InvokeAsync<bool>("confirm", $"¿Está seguro de eliminar el calendario {calendario.NombreCalendario}?");
+
+        if (confirmed)
+        {
+            DbContext.CalendariosFiads.Remove(calendario);
+            await DbContext.SaveChangesAsync();
+            ToastService.ShowSuccess("Calendario eliminado exitosamente");
+            await CargarCalendarios();
+        }
+    }
+
+    private void Regresar()
+    {
+        Navigation.NavigateTo("/");
+    }
+
+    private void VerCalendario()
+    {
+        Navigation.NavigateTo("/calendario");
+    }
+}

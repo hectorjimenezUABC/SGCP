@@ -1,0 +1,10 @@
+@inject NavigationManager Navigation
+@inject IHttpContextAccessor HttpContextAccessor
+
+@code {
+    protected override void OnInitialized()
+    {
+        // Redirigir a la página de logout que hará el POST
+        Navigation.NavigateTo("Account/Manage/Logout", forceLoad: true);
+    }
+}

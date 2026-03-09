@@ -1,0 +1,565 @@
+@page "/periodos/crear"
+@page "/periodos/editar/{Id:int}"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using SGCP.Models
+@inject SgcpDbContext DbContext
+@inject NavigationManager Navigation
+@inject IToastService ToastService
+@attribute [Authorize(Roles = "Administrador")]
+
+<PageTitle>@(Id == null ? "Nuevo Período" : "Editar Período")</PageTitle>
+
+<style>
+    .form-container {
+        max-width: 1100px;
+        margin: 40px auto;
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    .form-header {
+        background: linear-gradient(135deg, #00753E 0%, #009e52 100%);
+        color: white;
+        padding: 32px;
+        border-radius: 16px 16px 0 0;
+        box-shadow: 0 4px 20px rgba(0,117,62,0.2);
+    }
+
+    .form-header h4 {
+        margin: 0;
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: -0.5px;
+    }
+
+    .form-card {
+        background: white;
+        border-radius: 0 0 16px 16px;
+        box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+        overflow: hidden;
+    }
+
+    .section-title {
+        font-size: 18px;
+        font-weight: 700;
+        color: #00753E;
+        margin: 24px 0 16px 0;
+        padding-bottom: 8px;
+        border-bottom: 2px solid #00753E;
+        font-family: 'Segoe UI', system-ui, sans-serif;
+    }
+</style>
+
+<div class="form-container">
+    <div class="form-header">
+        <h4>@(Id == null ? "📅 Nuevo Período Académico" : "✏️ Editar Período Académico")</h4>
+    </div>
+
+    <MudCard Class="form-card" Elevation="0">
+        <MudCardContent Style="padding: 32px;">
+            <EditForm Model="@periodo" OnSubmit="GuardarPeriodo">
+                <DataAnnotationsValidator />
+
+                <MudGrid Spacing="4">
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="int" 
+                                   Label="📆 Calendario" 
+                                   @bind-Value="periodo.IdCalendario"
+                                   Variant="Variant.Outlined"
+                                   Style="font-size: 15px;">
+                            @if (calendarios != null)
+                            {
+                                @foreach (var calendario in calendarios)
+                                {
+                                    <MudSelectItem Value="@calendario.IdCalendario">@calendario.NombreCalendario</MudSelectItem>
+                                }
+                            }
+                        </MudSelect>
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="periodo.CicloPeriodo" 
+                                      Label="🔄 Ciclo del Período" 
+                                      Variant="Variant.Outlined"
+                                      Style="font-size: 15px;" />
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="string" 
+                                   Label="📊 Estado" 
+                                   @bind-Value="periodo.EstadoPeriodo"
+                                   Variant="Variant.Outlined"
+                                   Style="font-size: 15px;">
+                            <MudSelectItem Value="@("Activo")">✅ Activo</MudSelectItem>
+                            <MudSelectItem Value="@("Inactivo")">⏸️ Inactivo</MudSelectItem>
+                            <MudSelectItem Value="@("Finalizado")">🏁 Finalizado</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Label="📅 Fecha Inicio del Período" 
+                                       @bind-Date="fechaInicioPeriodo" 
+                                       DateFormat="dd/MM/yyyy"
+                                       Variant="Variant.Outlined"
+                                       Style="font-size: 15px;" />
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Label="🏁 Fecha Final del Período" 
+                                       @bind-Date="fechaFinalPeriodo" 
+                                       DateFormat="dd/MM/yyyy"
+                                       Variant="Variant.Outlined"
+                                       Style="font-size: 15px;" />
+                    </MudItem>
+
+                    <MudItem xs="12">
+                        <div class="section-title">📚 Clases</div>
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Label="Fecha de Inicio de Clases" 
+                                       @bind-Date="fechaInicioClases" 
+                                       DateFormat="dd/MM/yyyy"
+                                       Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Label="Fecha Final de Clases" 
+                                       @bind-Date="fechaFinalClases" 
+                                       DateFormat="dd/MM/yyyy"
+                                       Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    <MudItem xs="12">
+                        <div class="section-title">📝 Exámenes Ordinarios</div>
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Label="Fecha Inicial Ordinarios" 
+                                       @bind-Date="fechaInicialOrdinarios" 
+                                       DateFormat="dd/MM/yyyy"
+                                       Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Label="Fecha Final Ordinarios" 
+                                       @bind-Date="fechaFinalOrdinarios" 
+                                       DateFormat="dd/MM/yyyy"
+                                       Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    <MudItem xs="12">
+                        <div class="section-title">📋 Exámenes Extraordinarios</div>
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Label="Fecha Inicial Extraordinarios" 
+                                       @bind-Date="fechaInicialExtraordinarios" 
+                                       DateFormat="dd/MM/yyyy"
+                                       Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Label="Fecha Final Extraordinarios" 
+                                       @bind-Date="fechaFinalExtraordinarios" 
+                                       DateFormat="dd/MM/yyyy"
+                                       Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    <MudItem xs="12">
+                        <div class="section-title">🎯 Encuadres</div>
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Label="Fecha Inicial Encuadres" 
+                                       @bind-Date="fechaInicialEncuadres" 
+                                       DateFormat="dd/MM/yyyy"
+                                       Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Label="Fecha Final Encuadres" 
+                                       @bind-Date="fechaFinalEncuadres" 
+                                       DateFormat="dd/MM/yyyy"
+                                       Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    <MudItem xs="12">
+                        <div class="section-title">📊 RSA</div>
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Label="Fecha Inicial RSA" 
+                                       @bind-Date="fechaInicialRsa" 
+                                       DateFormat="dd/MM/yyyy"
+                                       Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Label="Fecha Final RSA" 
+                                       @bind-Date="fechaFinalRsa" 
+                                       DateFormat="dd/MM/yyyy"
+                                       Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    <MudItem xs="12">
+                        <div class="section-title">📑 PAAD</div>
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Label="Fecha Inicial PAAD" 
+                                       @bind-Date="fechaInicialPaad" 
+                                       DateFormat="dd/MM/yyyy"
+                                       Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Label="Fecha Final PAAD" 
+                                       @bind-Date="fechaFinalPaad" 
+                                       DateFormat="dd/MM/yyyy"
+                                       Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    <MudItem xs="12">
+                        <div class="section-title">📂 IAD</div>
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Label="Fecha Inicial IAD" 
+                                       @bind-Date="fechaInicialIad" 
+                                       DateFormat="dd/MM/yyyy"
+                                       Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Label="Fecha Final IAD" 
+                                       @bind-Date="fechaFinalIad" 
+                                       DateFormat="dd/MM/yyyy"
+                                       Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    <MudItem xs="12">
+                        <div class="section-title">📎 Evidencias</div>
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Label="Fecha Inicial Evidencias" 
+                                       @bind-Date="fechaInicialEvidencias" 
+                                       DateFormat="dd/MM/yyyy"
+                                       Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Label="Fecha Final Evidencias" 
+                                       @bind-Date="fechaFinalEvidencias" 
+                                       DateFormat="dd/MM/yyyy"
+                                       Variant="Variant.Outlined" />
+                    </MudItem>
+                </MudGrid>
+            </EditForm>
+        </MudCardContent>
+        <MudCardActions Style="padding: 24px 32px; background: #f8f9fa; border-top: 1px solid #e0e0e0;">
+            <MudButton ButtonType="ButtonType.Submit" 
+                       Variant="Variant.Filled" 
+                       Color="Color.Success" 
+                       OnClick="GuardarPeriodo"
+                       StartIcon="@Icons.Material.Filled.Save"
+                       Size="Size.Large"
+                       Style="font-weight: 600; padding: 12px 32px; text-transform: none; font-size: 15px;">
+                Guardar Período
+            </MudButton>
+            <MudButton Variant="Variant.Outlined" 
+                       Color="Color.Default" 
+                       OnClick="Cancelar" 
+                       StartIcon="@Icons.Material.Filled.Cancel"
+                       Size="Size.Large"
+                       Style="font-weight: 600; padding: 12px 32px; text-transform: none; font-size: 15px;">
+                Cancelar
+            </MudButton>
+        </MudCardActions>
+    </MudCard>
+</div>
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    private Periodo periodo = new() { EstadoPeriodo = "Activo" };
+    private List<CalendariosFiad>? calendarios;
+    
+    // Variables para DatePickers
+    private DateTime? fechaInicioPeriodo;
+    private DateTime? fechaFinalPeriodo;
+    private DateTime? fechaInicioClases;
+    private DateTime? fechaFinalClases;
+    private DateTime? fechaInicialOrdinarios;
+    private DateTime? fechaFinalOrdinarios;
+    private DateTime? fechaInicialExtraordinarios;
+    private DateTime? fechaFinalExtraordinarios;
+    private DateTime? fechaInicialEncuadres;
+    private DateTime? fechaFinalEncuadres;
+    private DateTime? fechaInicialRsa;
+    private DateTime? fechaFinalRsa;
+    private DateTime? fechaInicialPaad;
+    private DateTime? fechaFinalPaad;
+    private DateTime? fechaInicialIad;
+    private DateTime? fechaFinalIad;
+    private DateTime? fechaInicialEvidencias;
+    private DateTime? fechaFinalEvidencias;
+
+    protected override async Task OnInitializedAsync()
+    {
+        calendarios = await DbContext.CalendariosFiads.ToListAsync();
+
+        if (Id.HasValue)
+        {
+            var periodoExistente = await DbContext.Periodos.FindAsync(Id.Value);
+            if (periodoExistente != null)
+            {
+                periodo = periodoExistente;
+                // Asignar a variables DateTime?
+                fechaInicioPeriodo = periodo.FechaInicioPeriodo;
+                fechaFinalPeriodo = periodo.FechaFinalPeriodo;
+                fechaInicioClases = periodo.FechaInicioClases;
+                fechaFinalClases = periodo.FechaFinalClases;
+                fechaInicialOrdinarios = periodo.FechaInicialOrdinarios;
+                fechaFinalOrdinarios = periodo.FechaFinalOrdinarios;
+                fechaInicialExtraordinarios = periodo.FechaInicialExtraordinarios;
+                fechaFinalExtraordinarios = periodo.FechaFinalExtraordinarios;
+                fechaInicialEncuadres = periodo.FechaInicialEncuadres;
+                fechaFinalEncuadres = periodo.FechaFinalEncuadres;
+                fechaInicialRsa = periodo.FechaInicialRsa;
+                fechaFinalRsa = periodo.FechaFinalRsa;
+                fechaInicialPaad = periodo.FechaInicialPaad;
+                fechaFinalPaad = periodo.FechaFinalPaad;
+                fechaInicialIad = periodo.FechaInicialIad;
+                fechaFinalIad = periodo.FechaFinalIad;
+                fechaInicialEvidencias = periodo.FechaInicialEvidencias;
+                fechaFinalEvidencias = periodo.FechaFinalEvidencias;
+            }
+            else
+            {
+                Navigation.NavigateTo("/periodos");
+            }
+        }
+    }
+
+    private async Task GuardarPeriodo()
+    {
+        var errores = new List<string>();
+
+        // Validar campos requeridos
+        if (periodo.IdCalendario == 0)
+            errores.Add("Debe seleccionar un Calendario");
+
+        if (string.IsNullOrWhiteSpace(periodo.CicloPeriodo))
+            errores.Add("Debe ingresar el Ciclo del Período");
+
+        if (string.IsNullOrWhiteSpace(periodo.EstadoPeriodo))
+            errores.Add("Debe seleccionar un Estado");
+
+        // Validar fechas del período
+        if (!fechaInicioPeriodo.HasValue)
+            errores.Add("Debe ingresar la Fecha de Inicio del Período");
+
+        if (!fechaFinalPeriodo.HasValue)
+            errores.Add("Debe ingresar la Fecha Final del Período");
+
+        // Validar fechas Clases
+        if (!fechaInicioClases.HasValue)
+            errores.Add("Debe ingresar la Fecha de Inicio de Clases");
+
+        if (!fechaFinalClases.HasValue)
+            errores.Add("Debe ingresar la Fecha Final de Clases");
+
+        // Validar fechas Ordinarios
+        if (!fechaInicialOrdinarios.HasValue)
+            errores.Add("Debe ingresar la Fecha Inicial de Exámenes Ordinarios");
+
+        if (!fechaFinalOrdinarios.HasValue)
+            errores.Add("Debe ingresar la Fecha Final de Exámenes Ordinarios");
+
+        // Validar fechas Extraordinarios
+        if (!fechaInicialExtraordinarios.HasValue)
+            errores.Add("Debe ingresar la Fecha Inicial de Exámenes Extraordinarios");
+
+        if (!fechaFinalExtraordinarios.HasValue)
+            errores.Add("Debe ingresar la Fecha Final de Exámenes Extraordinarios");
+
+        // Validar fechas Encuadres
+        if (!fechaInicialEncuadres.HasValue)
+            errores.Add("Debe ingresar la Fecha Inicial de Encuadres");
+
+        if (!fechaFinalEncuadres.HasValue)
+            errores.Add("Debe ingresar la Fecha Final de Encuadres");
+
+        // Validar fechas RSA
+        if (!fechaInicialRsa.HasValue)
+            errores.Add("Debe ingresar la Fecha Inicial RSA");
+
+        if (!fechaFinalRsa.HasValue)
+            errores.Add("Debe ingresar la Fecha Final RSA");
+
+        // Validar fechas PAAD
+        if (!fechaInicialPaad.HasValue)
+            errores.Add("Debe ingresar la Fecha Inicial PAAD");
+
+        if (!fechaFinalPaad.HasValue)
+            errores.Add("Debe ingresar la Fecha Final PAAD");
+
+        // Validar fechas IAD
+        if (!fechaInicialIad.HasValue)
+            errores.Add("Debe ingresar la Fecha Inicial IAD");
+
+        if (!fechaFinalIad.HasValue)
+            errores.Add("Debe ingresar la Fecha Final IAD");
+
+        // Validar fechas Evidencias
+        if (!fechaInicialEvidencias.HasValue)
+            errores.Add("Debe ingresar la Fecha Inicial de Evidencias");
+
+        if (!fechaFinalEvidencias.HasValue)
+            errores.Add("Debe ingresar la Fecha Final de Evidencias");
+
+        // Si hay errores de campos vacíos, mostrarlos y detener
+        if (errores.Any())
+        {
+            foreach (var error in errores)
+            {
+                ToastService.ShowError(error);
+            }
+            return;
+        }
+
+        // Validaciones de reglas de negocio (solo si todos los campos están llenos)
+        
+        // Validar que las clases estén dentro del período
+        if (fechaInicioClases.Value < fechaInicioPeriodo.Value)
+            errores.Add("La Fecha de Inicio de Clases debe ser después de la Fecha de Inicio del Período");
+
+        if (fechaFinalClases.Value > fechaFinalPeriodo.Value)
+            errores.Add("La Fecha Final de Clases debe ser antes de la Fecha Final del Período");
+
+        // Validar ordinarios
+        if (fechaInicialOrdinarios.Value < fechaInicioClases.Value)
+            errores.Add("La Fecha Inicial de Ordinarios debe ser después de la Fecha de Inicio de Clases");
+
+        if (fechaFinalOrdinarios.Value > fechaFinalPeriodo.Value)
+            errores.Add("La Fecha Final de Ordinarios debe ser antes de la Fecha Final del Período");
+
+        // Validar extraordinarios
+        if (fechaInicialExtraordinarios.Value < fechaFinalOrdinarios.Value)
+            errores.Add("La Fecha Inicial de Extraordinarios debe ser después de la Fecha Final de Ordinarios");
+
+        if (fechaFinalExtraordinarios.Value > fechaFinalPeriodo.Value)
+            errores.Add("La Fecha Final de Extraordinarios debe ser antes de la Fecha Final del Período");
+
+        // Validar RSA
+        if (fechaInicialRsa.Value < fechaFinalClases.Value)
+            errores.Add("La Fecha Inicial RSA debe ser después de la Fecha Final de Clases");
+
+        if (fechaFinalRsa.Value > fechaFinalPeriodo.Value)
+            errores.Add("La Fecha Final RSA debe ser antes de la Fecha Final del Período");
+
+        // Validar PAAD
+        if (fechaInicialPaad.Value < fechaInicioPeriodo.Value)
+            errores.Add("La Fecha Inicial PAAD debe ser después de la Fecha de Inicio del Período");
+
+        if (fechaFinalPaad.Value > fechaFinalPeriodo.Value)
+            errores.Add("La Fecha Final PAAD debe ser antes de la Fecha Final del Período");
+
+        if (fechaFinalPaad.Value > fechaInicioClases.Value)
+            errores.Add("La Fecha Final PAAD debe ser antes de la Fecha de Inicio de Clases");
+
+        // Validar IAD
+        if (fechaInicialIad.Value < fechaInicioPeriodo.Value)
+            errores.Add("La Fecha Inicial IAD debe ser después de la Fecha de Inicio del Período");
+
+        if (fechaFinalIad.Value > fechaFinalPeriodo.Value)
+            errores.Add("La Fecha Final IAD debe ser antes de la Fecha Final del Período");
+
+        if (fechaInicialIad.Value < fechaFinalClases.Value)
+            errores.Add("La Fecha Inicial IAD debe ser después de la Fecha Final de Clases");
+
+        // Validar Evidencias
+        if (fechaInicialEvidencias.Value < fechaInicioPeriodo.Value)
+            errores.Add("La Fecha Inicial de Evidencias debe ser después de la Fecha de Inicio del Período");
+
+        if (fechaFinalEvidencias.Value > fechaFinalPeriodo.Value)
+            errores.Add("La Fecha Final de Evidencias debe ser antes de la Fecha Final del Período");
+
+        if (fechaInicialEvidencias.Value < fechaFinalClases.Value)
+            errores.Add("La Fecha Inicial de Evidencias debe ser después de la Fecha Final de Clases");
+
+        // Validar que no haya solapamiento con otros períodos del mismo calendario
+        var periodosExistentes = await DbContext.Periodos
+            .Where(p => p.IdCalendario == periodo.IdCalendario && p.Id != periodo.Id)
+            .ToListAsync();
+
+        foreach (var periodoExistente in periodosExistentes)
+        {
+            // Verificar si hay solapamiento de fechas
+            // Un período se solapa si inicia antes de que termine el otro O termina después de que inicia el otro
+            bool hayConflicto = 
+                // El nuevo período inicia antes de que termine el período existente
+                // Y el nuevo período termina después de que inicia el período existente
+                fechaInicioPeriodo.Value <= periodoExistente.FechaFinalPeriodo && 
+                fechaFinalPeriodo.Value >= periodoExistente.FechaInicioPeriodo;
+
+            if (hayConflicto)
+            {
+                errores.Add($"Las fechas del período se solapan con el período '{periodoExistente.CicloPeriodo}' ({periodoExistente.FechaInicioPeriodo:dd/MM/yyyy} - {periodoExistente.FechaFinalPeriodo:dd/MM/yyyy}). El nuevo período debe iniciar después del {periodoExistente.FechaFinalPeriodo:dd/MM/yyyy}");
+                break;
+            }
+        }
+
+        // Si hay errores de reglas de negocio, mostrarlos y detener
+        if (errores.Any())
+        {
+            foreach (var error in errores)
+            {
+                ToastService.ShowError(error);
+            }
+            return;
+        }
+
+        // Asignar de DateTime? a DateTime
+        periodo.FechaInicioPeriodo = fechaInicioPeriodo.Value;
+        periodo.FechaFinalPeriodo = fechaFinalPeriodo.Value;
+        periodo.FechaInicioClases = fechaInicioClases.Value;
+        periodo.FechaFinalClases = fechaFinalClases.Value;
+        periodo.FechaInicialOrdinarios = fechaInicialOrdinarios.Value;
+        periodo.FechaFinalOrdinarios = fechaFinalOrdinarios.Value;
+        periodo.FechaInicialExtraordinarios = fechaInicialExtraordinarios.Value;
+        periodo.FechaFinalExtraordinarios = fechaFinalExtraordinarios.Value;
+        periodo.FechaInicialEncuadres = fechaInicialEncuadres.Value;
+        periodo.FechaFinalEncuadres = fechaFinalEncuadres.Value;
+        periodo.FechaInicialRsa = fechaInicialRsa.Value;
+        periodo.FechaFinalRsa = fechaFinalRsa.Value;
+        periodo.FechaInicialPaad = fechaInicialPaad.Value;
+        periodo.FechaFinalPaad = fechaFinalPaad.Value;
+        periodo.FechaInicialIad = fechaInicialIad.Value;
+        periodo.FechaFinalIad = fechaFinalIad.Value;
+        periodo.FechaInicialEvidencias = fechaInicialEvidencias.Value;
+        periodo.FechaFinalEvidencias = fechaFinalEvidencias.Value;
+
+        if (Id.HasValue)
+        {
+            DbContext.Periodos.Update(periodo);
+            ToastService.ShowSuccess("Período actualizado exitosamente");
+        }
+        else
+        {
+            DbContext.Periodos.Add(periodo);
+            ToastService.ShowSuccess("Período creado exitosamente");
+        }
+
+        await DbContext.SaveChangesAsync();
+        Navigation.NavigateTo("/periodos");
+    }
+
+    private void Cancelar()
+    {
+        Navigation.NavigateTo("/periodos");
+    }
+}

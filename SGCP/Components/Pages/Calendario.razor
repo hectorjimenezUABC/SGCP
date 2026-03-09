@@ -1,0 +1,1131 @@
+@page "/calendario"
+@using SGCP.Models
+@using Microsoft.EntityFrameworkCore
+@using System.Globalization
+@inject SgcpDbContext DbContext
+@inject NavigationManager Navigation
+@inject IDialogService DialogService
+
+<PageTitle>Calendario Académico - SGCP</PageTitle>
+
+<style>
+    .calendario-layout {
+        display: grid;
+        grid-template-columns: 320px 1fr;
+        gap: 25px;
+        max-width: 1600px;
+        margin: 0 auto;
+        padding: 30px 20px;
+    }
+
+    .convocatorias-sidebar {
+        background: white;
+        border-radius: 16px;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+        padding: 25px;
+        height: fit-content;
+        position: sticky;
+        top: 20px;
+        max-height: calc(100vh - 40px);
+        overflow-y: auto;
+    }
+
+    .sidebar-section {
+        margin-bottom: 30px;
+    }
+
+    .sidebar-section:last-child {
+        margin-bottom: 0;
+    }
+
+    .sidebar-divider {
+        height: 1px;
+        background: linear-gradient(to right, transparent, #e0e0e0, transparent);
+        margin: 25px 0;
+    }
+
+    .convocatorias-title {
+        font-size: 18px;
+        font-weight: 700;
+        color: #00753E;
+        margin-bottom: 20px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-family: 'Segoe UI', system-ui, sans-serif;
+    }
+
+    .convocatoria-card {
+        background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);
+        border-left: 4px solid #00753E;
+        padding: 15px;
+        border-radius: 8px;
+        margin-bottom: 15px;
+        transition: all 0.3s ease;
+        cursor: pointer;
+    }
+
+    .convocatoria-card:hover {
+        transform: translateX(5px);
+        box-shadow: 0 4px 12px rgba(0,117,62,0.15);
+    }
+
+    .convocatoria-card h4 {
+        font-size: 15px;
+        font-weight: 600;
+        color: #2c3e50;
+        margin: 0 0 8px 0;
+        font-family: 'Segoe UI', system-ui, sans-serif;
+    }
+
+    .convocatoria-card p {
+        font-size: 13px;
+        color: #666;
+        margin: 0;
+        line-height: 1.5;
+    }
+
+    .no-convocatorias {
+        text-align: center;
+        padding: 30px 15px;
+        color: #999;
+        font-size: 14px;
+    }
+
+    .calendario-container {
+        flex: 1;
+    }
+
+    .calendar-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 25px;
+        padding: 25px 30px;
+        background: linear-gradient(135deg, #00753E 0%, #009e52 100%);
+        border-radius: 16px;
+        box-shadow: 0 4px 20px rgba(0,117,62,0.2);
+    }
+
+    .calendar-title {
+        display: flex;
+        align-items: center;
+        gap: 15px;
+    }
+
+    .calendar-title h1 {
+        color: white;
+        margin: 0;
+        font-size: 32px;
+        font-weight: 700;
+        letter-spacing: -0.5px;
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    .mes-navegacion {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        background: rgba(255,255,255,0.15);
+        padding: 12px 24px;
+        border-radius: 12px;
+        backdrop-filter: blur(10px);
+    }
+
+    .mes-actual {
+        font-size: 22px;
+        font-weight: 700;
+        color: white;
+        min-width: 200px;
+        text-align: center;
+        letter-spacing: 0.5px;
+        font-family: 'Segoe UI', system-ui, sans-serif;
+    }
+
+    .calendario-principal {
+        background: white;
+        border-radius: 16px;
+        box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+        overflow: hidden;
+        margin-bottom: 30px;
+    }
+
+    .dias-semana-header {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        background: linear-gradient(135deg, #00753E 0%, #00a854 100%);
+        color: white;
+        font-weight: 700;
+        font-size: 15px;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        font-family: 'Segoe UI', system-ui, sans-serif;
+    }
+
+    .dia-semana-nombre {
+        padding: 18px;
+        text-align: center;
+        border-right: 1px solid rgba(255,255,255,0.15);
+    }
+
+    .dia-semana-nombre:last-child {
+        border-right: none;
+    }
+
+    .calendario-grid {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        min-height: 550px;
+    }
+
+    .dia-celda {
+        min-height: 90px;
+        border: 1px solid #e8e8e8;
+        border-top: none;
+        border-left: none;
+        padding: 8px;
+        background: white;
+        position: relative;
+        overflow: hidden;
+        transition: all 0.3s ease;
+    }
+
+    .dia-celda:hover {
+        background-color: #f8fffe;
+        box-shadow: inset 0 0 0 2px #00753E;
+        transform: scale(1.02);
+    }
+
+    .dia-celda:nth-child(7n) {
+        border-right: none;
+    }
+
+    .dia-celda.otro-mes {
+        background: #f9f9f9;
+        opacity: 0.6;
+    }
+
+    .dia-numero {
+        font-weight: 700;
+        font-size: 15px;
+        color: #2c3e50;
+        padding: 6px 10px;
+        display: inline-block;
+        font-family: 'Segoe UI', system-ui, sans-serif;
+    }
+
+    .dia-celda.domingo .dia-numero {
+        color: #d32f2f;
+        font-weight: 700;
+    }
+
+    .dia-celda.hoy .dia-numero {
+        background: linear-gradient(135deg, #00753E 0%, #009e52 100%);
+        color: white;
+        border-radius: 50%;
+        width: 32px;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 3px 10px rgba(0,117,62,0.4);
+    }
+
+    .eventos-lista {
+        margin-top: 5px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .evento-tag {
+        font-size: 10.5px;
+        padding: 4px 8px;
+        border-radius: 6px;
+        color: white;
+        cursor: pointer;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        transition: all 0.3s ease;
+        font-weight: 600;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.15);
+        font-family: 'Segoe UI', system-ui, sans-serif;
+    }
+
+    .evento-tag:hover {
+        transform: translateY(-2px) scale(1.03);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    }
+
+    /* Colores para diferentes tipos de eventos */
+    .evento-periodo-inicio { background: #1976D2; }
+    .evento-periodo-fin { background: #D32F2F; }
+    .evento-clases-inicio { background: #388E3C; }
+    .evento-clases-fin { background: #F57C00; }
+    .evento-ordinarios { background: #7B1FA2; }
+    .evento-extraordinarios { background: #C2185B; }
+    .evento-encuadres { background: #0097A7; }
+    .evento-rsa { background: #5D4037; }
+    .evento-paad { background: #E64A19; }
+    .evento-iad { background: #455A64; }
+    .evento-evidencias { background: #00897B; }
+    
+    /* Eventos personalizados por categoría */
+    .evento-academico { background: linear-gradient(135deg, #1E88E5 0%, #1565C0 100%); }
+    .evento-administrativo { background: linear-gradient(135deg, #F57C00 0%, #E64A19 100%); }
+    .evento-nohabil { background: #E53935; }
+
+    .leyenda-container {
+        background: white;
+        border-radius: 16px;
+        padding: 28px;
+        box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+    }
+
+    .leyenda-title {
+        font-size: 18px;
+        font-weight: 700;
+        color: #00753E;
+        margin-bottom: 20px;
+        letter-spacing: -0.3px;
+        font-family: 'Segoe UI', system-ui, sans-serif;
+    }
+
+    .leyenda-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .leyenda-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 8px;
+        border-radius: 6px;
+        transition: background-color 0.2s;
+    }
+
+    .leyenda-item:hover {
+        background-color: #f8f9fa;
+    }
+
+    .leyenda-color {
+        width: 20px;
+        height: 20px;
+        border-radius: 4px;
+        flex-shrink: 0;
+    }
+
+    .leyenda-texto {
+        font-size: 12px;
+        color: #555;
+        line-height: 1.3;
+    }
+
+    .filtros-container {
+        background: white;
+        border-radius: 12px;
+        padding: 20px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        margin-bottom: 20px;
+    }
+
+    .filtros-title {
+        font-size: 16px;
+        font-weight: 600;
+        color: #00753E;
+        margin-bottom: 15px;
+    }
+
+    .no-calendario {
+        text-align: center;
+        padding: 60px 20px;
+        background: white;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    .no-calendario h2 {
+        color: #00753E;
+        margin-bottom: 10px;
+    }
+
+    /* Modal personalizado */
+    .modal-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.5);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 10000;
+        padding: 20px;
+    }
+
+    .modal-content {
+        background: white;
+        border-radius: 12px;
+        max-width: 600px;
+        width: 100%;
+        max-height: 90vh;
+        overflow-y: auto;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+        animation: modalFadeIn 0.2s ease-out;
+    }
+
+    @@keyframes modalFadeIn {
+        from {
+            opacity: 0;
+            transform: scale(0.95);
+        }
+        to {
+            opacity: 1;
+            transform: scale(1);
+        }
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 20px;
+        border-bottom: 1px solid #e0e0e0;
+    }
+
+    .modal-body {
+        padding: 20px;
+    }
+
+    .modal-footer {
+        padding: 15px 20px;
+        border-top: 1px solid #e0e0e0;
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+    }
+
+    .detalle-item {
+        margin-bottom: 15px;
+    }
+
+    .detalle-item strong {
+        display: block;
+        color: #00753E;
+        margin-bottom: 5px;
+        font-size: 14px;
+    }
+
+    .detalle-item p {
+        margin: 0;
+        color: #333;
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+    }
+</style>
+
+<div class="calendario-layout">
+    <!-- Sidebar de Convocatorias y Leyenda -->
+    <div class="convocatorias-sidebar">
+        <!-- Sección de Convocatorias -->
+        <div class="sidebar-section">
+            <div class="convocatorias-title">
+                📢 Convocatorias
+            </div>
+            @if (convocatorias != null && convocatorias.Any())
+            {
+                @foreach (var convocatoria in convocatorias)
+                {
+                    <div class="convocatoria-card" style="border-left-color: @convocatoria.Color">
+                        <h4>@convocatoria.Titulo</h4>
+                        <p>@convocatoria.Descripcion</p>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="no-convocatorias">
+                    <MudIcon Icon="@Icons.Material.Filled.Campaign" Size="Size.Large" Style="color: #ccc; font-size: 48px; margin-bottom: 10px;" />
+                    <p>No hay convocatorias activas</p>
+                </div>
+            }
+        </div>
+
+        <!-- Divisor -->
+        <div class="sidebar-divider"></div>
+
+        <!-- Sección de Leyenda -->
+        <div class="sidebar-section">
+            <div class="leyenda-title">📅 Leyenda</div>
+            <div class="leyenda-grid">
+                <div class="leyenda-item">
+                    <div class="leyenda-color evento-periodo-inicio"></div>
+                    <div class="leyenda-texto">Inicio del Período</div>
+                </div>
+                <div class="leyenda-item">
+                    <div class="leyenda-color evento-periodo-fin"></div>
+                    <div class="leyenda-texto">Fin del Período</div>
+                </div>
+                <div class="leyenda-item">
+                    <div class="leyenda-color evento-clases-inicio"></div>
+                    <div class="leyenda-texto">Inicio de Clases</div>
+                </div>
+                <div class="leyenda-item">
+                    <div class="leyenda-color evento-clases-fin"></div>
+                    <div class="leyenda-texto">Fin de Clases</div>
+                </div>
+                <div class="leyenda-item">
+                    <div class="leyenda-color evento-ordinarios"></div>
+                    <div class="leyenda-texto">Exámenes Ordinarios</div>
+                </div>
+                <div class="leyenda-item">
+                    <div class="leyenda-color evento-extraordinarios"></div>
+                    <div class="leyenda-texto">Exámenes Extraordinarios</div>
+                </div>
+                <div class="leyenda-item">
+                    <div class="leyenda-color evento-encuadres"></div>
+                    <div class="leyenda-texto">Encuadres</div>
+                </div>
+                <div class="leyenda-item">
+                    <div class="leyenda-color evento-rsa"></div>
+                    <div class="leyenda-texto">RSA</div>
+                </div>
+                <div class="leyenda-item">
+                    <div class="leyenda-color evento-paad"></div>
+                    <div class="leyenda-texto">PAAD</div>
+                </div>
+                <div class="leyenda-item">
+                    <div class="leyenda-color evento-iad"></div>
+                    <div class="leyenda-texto">IAD</div>
+                </div>
+                <div class="leyenda-item">
+                    <div class="leyenda-color evento-evidencias"></div>
+                    <div class="leyenda-texto">Evidencias</div>
+                </div>
+                <div class="leyenda-item">
+                    <div class="leyenda-color evento-academico"></div>
+                    <div class="leyenda-texto">🎓 Académicos</div>
+                </div>
+                <div class="leyenda-item">
+                    <div class="leyenda-color evento-administrativo"></div>
+                    <div class="leyenda-texto">📄 Administrativos</div>
+                </div>
+                <div class="leyenda-item">
+                    <div class="leyenda-color evento-nohabil"></div>
+                    <div class="leyenda-texto">Días No Hábiles</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Calendario Principal -->
+    <div class="calendario-container">
+    @if (calendarioActivo != null && periodoActivo != null)
+    {
+        <div class="calendar-header">
+            <div class="calendar-title">
+                <div>
+                    <h1>@calendarioActivo.NombreCalendario</h1>
+                    <p style="margin: 0; color: rgba(255, 255, 255, 0.85); font-size: 14px;">Ciclo @periodoActivo.CicloPeriodo</p>
+                </div>
+            </div>
+            <div class="mes-navegacion">
+                <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" Color="Color.Primary" OnClick="MesAnterior" />
+                <div class="mes-actual">@mesActual.ToString("MMMM yyyy", new CultureInfo("es-ES"))</div>
+                <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" Color="Color.Primary" OnClick="MesSiguiente" />
+            </div>
+        </div>
+
+        <div class="calendario-principal">
+            <div class="dias-semana-header">
+                <div class="dia-semana-nombre">Domingo</div>
+                <div class="dia-semana-nombre">Lunes</div>
+                <div class="dia-semana-nombre">Martes</div>
+                <div class="dia-semana-nombre">Miércoles</div>
+                <div class="dia-semana-nombre">Jueves</div>
+                <div class="dia-semana-nombre">Viernes</div>
+                <div class="dia-semana-nombre">Sábado</div>
+            </div>
+            <div class="calendario-grid">
+                @foreach (var dia in diasDelMes)
+                {
+                    var esHoy = dia.Fecha.Date == DateTime.Today;
+                    var esOtroMes = dia.Fecha.Month != mesActual.Month;
+                    var esDomingo = dia.Fecha.DayOfWeek == DayOfWeek.Sunday;
+                    var clases = $"dia-celda {(esOtroMes ? "otro-mes" : "")} {(esHoy ? "hoy" : "")} {(esDomingo ? "domingo" : "")}";
+                    
+                    <div class="@clases">
+                        <div class="dia-numero">@dia.Fecha.Day</div>
+                        <div class="eventos-lista">
+                            @foreach (var evento in dia.Eventos)
+                            {
+                                var eventoActual = evento;
+                                <div class="evento-tag @evento.ClaseCSS" title="@evento.Descripcion" @onclick="@(() => MostrarDetalleEvento(eventoActual))">
+                                    @evento.Titulo
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="no-calendario">
+            <MudIcon Icon="@Icons.Material.Filled.EventBusy" Size="Size.Large" Style="color: #00753E; font-size: 64px; margin-bottom: 20px;" />
+            <h2>No hay calendario activo</h2>
+            <p style="color: #666;">El administrador aún no ha activado ningún calendario académico.</p>
+        </div>
+    }
+    </div>
+</div>
+
+@if (mostrarModal && eventoSeleccionado != null)
+{
+    <div class="modal-overlay" @onclick="CerrarModal">
+        <div class="modal-content" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <MudText Typo="Typo.h6" Style="color: #00753E; display: flex; align-items: center; gap: 10px;">
+                    <MudIcon Icon="@Icons.Material.Filled.Event" /> Detalles del Evento
+                </MudText>
+                <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="CerrarModal" Size="Size.Small" />
+            </div>
+            
+            <div class="modal-body">
+                <MudText Typo="Typo.subtitle1" Style="font-weight: 600; color: #00753E; margin-bottom: 15px;">
+                    @eventoSeleccionado.Titulo
+                </MudText>
+                
+                <div class="detalle-item">
+                    <strong>Descripción:</strong>
+                    <p>@eventoSeleccionado.Descripcion</p>
+                </div>
+
+                @if (eventoSeleccionado.FechaInicio.HasValue)
+                {
+                    <div class="detalle-item">
+                        <strong>Fecha de Inicio:</strong>
+                        <p>
+                            <MudIcon Icon="@Icons.Material.Filled.CalendarToday" Size="Size.Small" Style="vertical-align: middle;" />
+                            @eventoSeleccionado.FechaInicio.Value.ToString("dddd, dd 'de' MMMM 'de' yyyy", new CultureInfo("es-ES"))
+                        </p>
+                    </div>
+                }
+
+                @if (eventoSeleccionado.FechaFin.HasValue && eventoSeleccionado.FechaFin != eventoSeleccionado.FechaInicio)
+                {
+                    <div class="detalle-item">
+                        <strong>Fecha de Fin:</strong>
+                        <p>
+                            <MudIcon Icon="@Icons.Material.Filled.CalendarToday" Size="Size.Small" Style="vertical-align: middle;" />
+                            @eventoSeleccionado.FechaFin.Value.ToString("dddd, dd 'de' MMMM 'de' yyyy", new CultureInfo("es-ES"))
+                        </p>
+                    </div>
+                }
+
+                @if (eventoSeleccionado.HoraInicio.HasValue)
+                {
+                    <div class="detalle-item">
+                        <strong>Hora de Inicio:</strong>
+                        <p>
+                            <MudIcon Icon="@Icons.Material.Filled.AccessTime" Size="Size.Small" Style="vertical-align: middle;" />
+                            @eventoSeleccionado.HoraInicio.Value.ToString("HH:mm")
+                        </p>
+                    </div>
+                }
+
+                @if (eventoSeleccionado.HoraFin.HasValue)
+                {
+                    <div class="detalle-item">
+                        <strong>Hora de Fin:</strong>
+                        <p>
+                            <MudIcon Icon="@Icons.Material.Filled.AccessTime" Size="Size.Small" Style="vertical-align: middle;" />
+                            @eventoSeleccionado.HoraFin.Value.ToString("HH:mm")
+                        </p>
+                    </div>
+                }
+
+                @if (eventoSeleccionado.Duracion.HasValue && eventoSeleccionado.Duracion.Value > 0)
+                {
+                    <div class="detalle-item">
+                        <strong>Duración:</strong>
+                        <p>@eventoSeleccionado.Duracion.Value @(eventoSeleccionado.Duracion.Value == 1 ? "día" : "días")</p>
+                    </div>
+                }
+            </div>
+            
+            <div class="modal-footer">
+                <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="CerrarModal">Cerrar</MudButton>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private CalendariosFiad? calendarioActivo;
+    private Periodo? periodoActivo;
+    private List<EventosFiad> eventos = new();
+    private List<DiasNoHabile> diasNoHabiles = new();
+    private List<Convocatoria> convocatorias = new();
+    private List<DiaCalendario> diasDelMes = new();
+    private DateTime mesActual = DateTime.Today;
+
+    // Filtros
+    private bool mostrarPeriodo = true;
+    private bool mostrarClases = true;
+    private bool mostrarOrdinarios = true;
+    private bool mostrarExtraordinarios = true;
+    private bool mostrarEncuadres = true;
+    private bool mostrarRSA = true;
+    private bool mostrarPAAD = true;
+    private bool mostrarIAD = true;
+    private bool mostrarEvidencias = true;
+    private bool mostrarEventos = true;
+    private bool mostrarDiasNoHabiles = true;
+
+    // Modal
+    private bool mostrarModal = false;
+    private EventoCalendario? eventoSeleccionado = null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarDatos();
+    }
+
+    private async Task CargarDatos()
+    {
+        // Obtener calendario activo
+        calendarioActivo = await DbContext.CalendariosFiads
+            .FirstOrDefaultAsync(c => c.EstadoCalendario == "Activo");
+
+        if (calendarioActivo == null) return;
+
+        // Obtener período activo del calendario (primero intentar con estado Activo)
+        periodoActivo = await DbContext.Periodos
+            .Where(p => p.IdCalendario == calendarioActivo.IdCalendario && p.EstadoPeriodo == "Activo")
+            .OrderByDescending(p => p.FechaInicioPeriodo)
+            .FirstOrDefaultAsync();
+
+        // Si no hay período activo, obtener el más reciente sin importar el estado
+        if (periodoActivo == null)
+        {
+            periodoActivo = await DbContext.Periodos
+                .Where(p => p.IdCalendario == calendarioActivo.IdCalendario)
+                .OrderByDescending(p => p.FechaInicioPeriodo)
+                .FirstOrDefaultAsync();
+        }
+
+        if (periodoActivo == null) return;
+
+        // Obtener eventos del período
+        eventos = await DbContext.EventosFiads
+            .Where(e => e.IdPeriodo == periodoActivo.Id)
+            .ToListAsync();
+
+        // Obtener días no hábiles del período
+        diasNoHabiles = await DbContext.DiasNoHabiles
+            .Where(d => d.IdPeriodo == periodoActivo.Id)
+            .ToListAsync();
+
+        // Obtener convocatorias activas del período
+        convocatorias = await DbContext.Convocatorias
+            .Where(c => c.IdPeriodo == periodoActivo.Id && c.Activa)
+            .OrderByDescending(c => c.FechaCreacion)
+            .ToListAsync();
+
+        // Si el mes actual está fuera del período, mostrar el inicio del período
+        if (mesActual < periodoActivo.FechaInicioPeriodo || mesActual > periodoActivo.FechaFinalPeriodo)
+        {
+            mesActual = new DateTime(periodoActivo.FechaInicioPeriodo.Year, periodoActivo.FechaInicioPeriodo.Month, 1);
+        }
+
+        GenerarDiasDelMes();
+    }
+
+    private void MesAnterior()
+    {
+        mesActual = mesActual.AddMonths(-1);
+        GenerarDiasDelMes();
+    }
+
+    private void MesSiguiente()
+    {
+        mesActual = mesActual.AddMonths(1);
+        GenerarDiasDelMes();
+    }
+
+    private void GenerarDiasDelMes()
+    {
+        diasDelMes.Clear();
+
+        var primerDia = new DateTime(mesActual.Year, mesActual.Month, 1);
+        var ultimoDia = primerDia.AddMonths(1).AddDays(-1);
+        var diasVaciosInicio = (int)primerDia.DayOfWeek;
+
+        // Agregar días del mes anterior
+        var mesAnterior = primerDia.AddDays(-1);
+        for (int i = diasVaciosInicio - 1; i >= 0; i--)
+        {
+            var fecha = mesAnterior.AddDays(-i);
+            diasDelMes.Add(new DiaCalendario
+            {
+                Fecha = fecha,
+                Eventos = ObtenerEventosDelDia(fecha)
+            });
+        }
+
+        // Agregar días del mes actual
+        for (int dia = 1; dia <= ultimoDia.Day; dia++)
+        {
+            var fecha = new DateTime(mesActual.Year, mesActual.Month, dia);
+            diasDelMes.Add(new DiaCalendario
+            {
+                Fecha = fecha,
+                Eventos = ObtenerEventosDelDia(fecha)
+            });
+        }
+
+        // Agregar días del mes siguiente para completar la cuadrícula
+        var diasRestantes = (7 - (diasDelMes.Count % 7)) % 7;
+        for (int i = 1; i <= diasRestantes; i++)
+        {
+            var fecha = ultimoDia.AddDays(i);
+            diasDelMes.Add(new DiaCalendario
+            {
+                Fecha = fecha,
+                Eventos = ObtenerEventosDelDia(fecha)
+            });
+        }
+    }
+
+    private List<EventoCalendario> ObtenerEventosDelDia(DateTime fecha)
+    {
+        var eventosDelDia = new List<EventoCalendario>();
+
+        if (periodoActivo == null) return eventosDelDia;
+
+        // Inicio del Período
+        if (mostrarPeriodo && fecha.Date == periodoActivo.FechaInicioPeriodo.Date)
+        {
+            eventosDelDia.Add(new EventoCalendario
+            {
+                Titulo = "Inicio Período",
+                Descripcion = $"Inicio del Período Académico {periodoActivo.CicloPeriodo}",
+                ClaseCSS = "evento-periodo-inicio",
+                TipoEvento = "Período Académico",
+                FechaInicio = periodoActivo.FechaInicioPeriodo,
+                FechaFin = periodoActivo.FechaFinalPeriodo,
+                Duracion = (periodoActivo.FechaFinalPeriodo - periodoActivo.FechaInicioPeriodo).Days
+            });
+        }
+
+        // Fin del Período
+        if (mostrarPeriodo && fecha.Date == periodoActivo.FechaFinalPeriodo.Date)
+        {
+            eventosDelDia.Add(new EventoCalendario
+            {
+                Titulo = "Fin Período",
+                Descripcion = $"Fin del Período Académico {periodoActivo.CicloPeriodo}",
+                ClaseCSS = "evento-periodo-fin",
+                TipoEvento = "Período Académico",
+                FechaInicio = periodoActivo.FechaInicioPeriodo,
+                FechaFin = periodoActivo.FechaFinalPeriodo,
+                Duracion = (periodoActivo.FechaFinalPeriodo - periodoActivo.FechaInicioPeriodo).Days
+            });
+        }
+
+        // Inicio de Clases
+        if (mostrarClases && fecha.Date == periodoActivo.FechaInicioClases.Date)
+        {
+            eventosDelDia.Add(new EventoCalendario
+            {
+                Titulo = "Inicio de Clases",
+                Descripcion = "Comienzan las clases del período académico",
+                ClaseCSS = "evento-clases-inicio",
+                TipoEvento = "Clases",
+                FechaInicio = periodoActivo.FechaInicioClases,
+                FechaFin = periodoActivo.FechaFinalClases,
+                Duracion = (periodoActivo.FechaFinalClases - periodoActivo.FechaInicioClases).Days
+            });
+        }
+
+        // Fin de Clases
+        if (mostrarClases && fecha.Date == periodoActivo.FechaFinalClases.Date)
+        {
+            eventosDelDia.Add(new EventoCalendario
+            {
+                Titulo = "Fin de Clases",
+                Descripcion = "Terminan las clases del período académico",
+                ClaseCSS = "evento-clases-fin",
+                TipoEvento = "Clases",
+                FechaInicio = periodoActivo.FechaInicioClases,
+                FechaFin = periodoActivo.FechaFinalClases,
+                Duracion = (periodoActivo.FechaFinalClases - periodoActivo.FechaInicioClases).Days
+            });
+        }
+
+        // Exámenes Ordinarios
+        if (mostrarOrdinarios)
+        {
+            if (fecha.Date == periodoActivo.FechaInicialOrdinarios.Date)
+            {
+                eventosDelDia.Add(new EventoCalendario
+                {
+                    Titulo = "Inicio Ordinarios",
+                    Descripcion = "Inicio del período de Exámenes Ordinarios",
+                    ClaseCSS = "evento-ordinarios",
+                    TipoEvento = "Exámenes Ordinarios",
+                    FechaInicio = periodoActivo.FechaInicialOrdinarios,
+                    FechaFin = periodoActivo.FechaFinalOrdinarios,
+                    Duracion = (periodoActivo.FechaFinalOrdinarios - periodoActivo.FechaInicialOrdinarios).Days
+                });
+            }
+            if (fecha.Date == periodoActivo.FechaFinalOrdinarios.Date)
+            {
+                eventosDelDia.Add(new EventoCalendario
+                {
+                    Titulo = "Fin Ordinarios",
+                    Descripcion = "Fin del período de Exámenes Ordinarios",
+                    ClaseCSS = "evento-ordinarios",
+                    TipoEvento = "Exámenes Ordinarios",
+                    FechaInicio = periodoActivo.FechaInicialOrdinarios,
+                    FechaFin = periodoActivo.FechaFinalOrdinarios,
+                    Duracion = (periodoActivo.FechaFinalOrdinarios - periodoActivo.FechaInicialOrdinarios).Days
+                });
+            }
+        }
+
+        // Exámenes Extraordinarios
+        if (mostrarExtraordinarios)
+        {
+            if (fecha.Date == periodoActivo.FechaInicialExtraordinarios.Date)
+            {
+                eventosDelDia.Add(new EventoCalendario
+                {
+                    Titulo = "Inicio Extraordinarios",
+                    Descripcion = "Inicio del período de Exámenes Extraordinarios",
+                    ClaseCSS = "evento-extraordinarios",
+                    TipoEvento = "Exámenes Extraordinarios",
+                    FechaInicio = periodoActivo.FechaInicialExtraordinarios,
+                    FechaFin = periodoActivo.FechaFinalExtraordinarios,
+                    Duracion = (periodoActivo.FechaFinalExtraordinarios - periodoActivo.FechaInicialExtraordinarios).Days
+                });
+            }
+            if (fecha.Date == periodoActivo.FechaFinalExtraordinarios.Date)
+            {
+                eventosDelDia.Add(new EventoCalendario
+                {
+                    Titulo = "Fin Extraordinarios",
+                    Descripcion = "Fin del período de Exámenes Extraordinarios",
+                    ClaseCSS = "evento-extraordinarios",
+                    TipoEvento = "Exámenes Extraordinarios",
+                    FechaInicio = periodoActivo.FechaInicialExtraordinarios,
+                    FechaFin = periodoActivo.FechaFinalExtraordinarios,
+                    Duracion = (periodoActivo.FechaFinalExtraordinarios - periodoActivo.FechaInicialExtraordinarios).Days
+                });
+            }
+        }
+
+        // Encuadres
+        if (mostrarEncuadres)
+        {
+            if (fecha.Date == periodoActivo.FechaInicialEncuadres.Date)
+            {
+                eventosDelDia.Add(new EventoCalendario
+                {
+                    Titulo = "Inicio Encuadres",
+                    Descripcion = "Inicio de Encuadres",
+                    ClaseCSS = "evento-encuadres"
+                });
+            }
+            if (fecha.Date == periodoActivo.FechaFinalEncuadres.Date)
+            {
+                eventosDelDia.Add(new EventoCalendario
+                {
+                    Titulo = "Fin Encuadres",
+                    Descripcion = "Fin de Encuadres",
+                    ClaseCSS = "evento-encuadres"
+                });
+            }
+        }
+
+        // RSA
+        if (mostrarRSA)
+        {
+            if (fecha.Date == periodoActivo.FechaInicialRsa.Date)
+            {
+                eventosDelDia.Add(new EventoCalendario
+                {
+                    Titulo = "Inicio RSA",
+                    Descripcion = "Inicio de Reporte Semestral de Asignatura",
+                    ClaseCSS = "evento-rsa"
+                });
+            }
+            if (fecha.Date == periodoActivo.FechaFinalRsa.Date)
+            {
+                eventosDelDia.Add(new EventoCalendario
+                {
+                    Titulo = "Fin RSA",
+                    Descripcion = "Fin de Reporte Semestral de Asignatura",
+                    ClaseCSS = "evento-rsa"
+                });
+            }
+        }
+
+        // PAAD
+        if (mostrarPAAD)
+        {
+            if (fecha.Date == periodoActivo.FechaInicialPaad.Date)
+            {
+                eventosDelDia.Add(new EventoCalendario
+                {
+                    Titulo = "Inicio PAAD",
+                    Descripcion = "Inicio de Proceso de Aprendizaje y Actualización Docente",
+                    ClaseCSS = "evento-paad"
+                });
+            }
+            if (fecha.Date == periodoActivo.FechaFinalPaad.Date)
+            {
+                eventosDelDia.Add(new EventoCalendario
+                {
+                    Titulo = "Fin PAAD",
+                    Descripcion = "Fin de Proceso de Aprendizaje y Actualización Docente",
+                    ClaseCSS = "evento-paad"
+                });
+            }
+        }
+
+        // IAD
+        if (mostrarIAD)
+        {
+            if (fecha.Date == periodoActivo.FechaInicialIad.Date)
+            {
+                eventosDelDia.Add(new EventoCalendario
+                {
+                    Titulo = "Inicio IAD",
+                    Descripcion = "Inicio de Inscripción de Alta de Docentes",
+                    ClaseCSS = "evento-iad"
+                });
+            }
+            if (fecha.Date == periodoActivo.FechaFinalIad.Date)
+            {
+                eventosDelDia.Add(new EventoCalendario
+                {
+                    Titulo = "Fin IAD",
+                    Descripcion = "Fin de Inscripción de Alta de Docentes",
+                    ClaseCSS = "evento-iad"
+                });
+            }
+        }
+
+        // Evidencias
+        if (mostrarEvidencias)
+        {
+            if (fecha.Date == periodoActivo.FechaInicialEvidencias.Date)
+            {
+                eventosDelDia.Add(new EventoCalendario
+                {
+                    Titulo = "Inicio Evidencias",
+                    Descripcion = "Inicio de Entrega de Evidencias",
+                    ClaseCSS = "evento-evidencias"
+                });
+            }
+            if (fecha.Date == periodoActivo.FechaFinalEvidencias.Date)
+            {
+                eventosDelDia.Add(new EventoCalendario
+                {
+                    Titulo = "Fin Evidencias",
+                    Descripcion = "Fin de Entrega de Evidencias",
+                    ClaseCSS = "evento-evidencias"
+                });
+            }
+        }
+
+        // Eventos Personalizados
+        if (mostrarEventos)
+        {
+            foreach (var evento in eventos.Where(e => fecha.Date >= e.FechaInicio.Date && fecha.Date <= e.FechaFin.Date))
+            {
+                // Determinar la clase CSS según la categoría
+                var claseCategoria = evento.CategoriaEvento == "Administrativo" ? "evento-administrativo" : "evento-academico";
+                
+                eventosDelDia.Add(new EventoCalendario
+                {
+                    Titulo = evento.NombreEvento,
+                    Descripcion = $"{evento.NombreEvento} - Del {evento.FechaInicio:dd/MM/yyyy} al {evento.FechaFin:dd/MM/yyyy}",
+                    ClaseCSS = claseCategoria,
+                    TipoEvento = $"Evento {evento.CategoriaEvento}",
+                    FechaInicio = evento.FechaInicio,
+                    FechaFin = evento.FechaFin,
+                    HoraInicio = evento.HoraInicio,
+                    HoraFin = evento.HoraFin,
+                    Duracion = (evento.FechaFin - evento.FechaInicio).Days + 1
+                });
+            }
+        }
+
+        // Días No Hábiles
+        if (mostrarDiasNoHabiles)
+        {
+            var diaNoHabil = diasNoHabiles.FirstOrDefault(d => d.Fecha.Date == fecha.Date);
+            if (diaNoHabil != null)
+            {
+                eventosDelDia.Add(new EventoCalendario
+                {
+                    Titulo = diaNoHabil.Motivo ?? "Día No Hábil",
+                    Descripcion = $"Día No Hábil: {diaNoHabil.Motivo}",
+                    ClaseCSS = "evento-nohabil",
+                    TipoEvento = "Día No Hábil",
+                    FechaInicio = diaNoHabil.Fecha,
+                    FechaFin = diaNoHabil.Fecha,
+                    Duracion = 1
+                });
+            }
+        }
+
+        return eventosDelDia;
+    }
+
+    private void Regresar()
+    {
+        Navigation.NavigateTo("/");
+    }
+
+    private void MostrarDetalleEvento(EventoCalendario evento)
+    {
+        eventoSeleccionado = evento;
+        mostrarModal = true;
+    }
+
+    private void CerrarModal()
+    {
+        mostrarModal = false;
+        eventoSeleccionado = null;
+    }
+
+    private class DiaCalendario
+    {
+        public DateTime Fecha { get; set; }
+        public List<EventoCalendario> Eventos { get; set; } = new();
+    }
+
+    private class EventoCalendario
+    {
+        public string Titulo { get; set; } = "";
+        public string Descripcion { get; set; } = "";
+        public string ClaseCSS { get; set; } = "";
+        public string? TipoEvento { get; set; }
+        public DateTime? FechaInicio { get; set; }
+        public DateTime? FechaFin { get; set; }
+        public TimeOnly? HoraInicio { get; set; }
+        public TimeOnly? HoraFin { get; set; }
+        public int? Duracion { get; set; }
+    }
+}
