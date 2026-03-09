@@ -1,32 +1,32 @@
-# Sistema de Gestión de Calendario de Períodos (SGCP)
+# Sistema de GestiÃ³n de Calendario de PerÃ­odos (SGCP)
 
-## ?? Descripción
+## ?? DescripciÃ³n
 
-Sistema de gestión de calendario académico desarrollado con **Blazor .NET 9** y **MudBlazor**. Permite la administración completa de períodos académicos, eventos, días no hábiles y calendarios de la Facultad de Ingeniería, Arquitectura y Diseño (FIAD) de la UABC.
+Sistema de gestiÃ³n de calendario acadÃ©mico desarrollado con **Blazor .NET 9** y **MudBlazor**. Permite la administraciÃ³n completa de perÃ­odos acadÃ©micos, eventos, dÃ­as no hÃ¡biles y calendarios de la Facultad de IngenierÃ­a, Arquitectura y DiseÃ±o (FIAD) de la UABC.
 
-## ?? Tecnologías Utilizadas
+## ?? TecnologÃ­as Utilizadas
 
 - **Framework**: .NET 9 con Blazor Server
 - **UI**: MudBlazor v8.15.0
 - **ORM**: Entity Framework Core v9.0 (Database First)
-- **Autenticación**: ASP.NET Core Identity
+- **AutenticaciÃ³n**: ASP.NET Core Identity
 - **Base de Datos**: SQL Server (SGCP_DB)
 
-## ? Características Principales
+## ? CaracterÃ­sticas Principales
 
-### Gestión de Entidades
+### GestiÃ³n de Entidades
 
-- **Calendarios FIAD**: Crear y administrar múltiples calendarios académicos
-- **Períodos**: Gestión completa de períodos escolares con todas sus fechas importantes:
-  - Fechas de inicio y fin del período
-  - Registro de Selección de Asignaturas (RSA)
+- **Calendarios FIAD**: Crear y administrar mÃºltiples calendarios acadÃ©micos
+- **PerÃ­odos**: GestiÃ³n completa de perÃ­odos escolares con todas sus fechas importantes:
+  - Fechas de inicio y fin del perÃ­odo
+  - Registro de SelecciÃ³n de Asignaturas (RSA)
   - Alta y Baja de materias (AD)
-  - Período de clases
+  - PerÃ­odo de clases
   - Encuadres
-  - Exámenes ordinarios y extraordinarios
+  - ExÃ¡menes ordinarios y extraordinarios
   - PAAD y RAAD
-- **Eventos FIAD**: Registro de eventos académicos con fecha, horario y tipo
-- **Días No Hábiles**: Control de días festivos y no hábiles por período
+- **Eventos FIAD**: Registro de eventos acadÃ©micos con fecha, horario y tipo
+- **DÃ­as No HÃ¡biles**: Control de dÃ­as festivos y no hÃ¡biles por perÃ­odo
 
 ### Sistema de Roles
 
@@ -35,22 +35,22 @@ Sistema de gestión de calendario académico desarrollado con **Blazor .NET 9** y 
 
 ### Interfaz de Usuario
 
-- Diseño moderno y responsive con MudBlazor
-- Tablas interactivas con búsqueda y filtrado
-- Formularios intuitivos con validación
-- Diálogos de confirmación
+- DiseÃ±o moderno y responsive con MudBlazor
+- Tablas interactivas con bÃºsqueda y filtrado
+- Formularios intuitivos con validaciÃ³n
+- DiÃ¡logos de confirmaciÃ³n
 - Notificaciones toast (Snackbar)
 - Vista de calendario unificada
-- Navegación por drawer lateral
+- NavegaciÃ³n por drawer lateral
 
 ## ??? Estructura del Proyecto
 
 ```
 SGCP/
 ??? Components/
-?   ??? Account/          # Sistema de autenticación y gestión de cuenta
+?   ??? Account/          # Sistema de autenticaciÃ³n y gestiÃ³n de cuenta
 ?   ??? Layout/           # Layouts principales (MainLayout)
-?   ??? Pages/            # Páginas de la aplicación
+?   ??? Pages/            # PÃ¡ginas de la aplicaciÃ³n
 ?       ??? Home.razor
 ?       ??? Calendarios.razor / CalendarioForm.razor
 ?       ??? Periodos.razor / PeriodoForm.razor
@@ -76,7 +76,7 @@ SGCP/
     ??? images/
 ```
 
-## ?? Instalación y Configuración
+## ?? InstalaciÃ³n y ConfiguraciÃ³n
 
 ### Requisitos Previos
 
@@ -84,7 +84,7 @@ SGCP/
 - SQL Server (local o remoto)
 - Visual Studio 2022 o VS Code
 
-### Pasos de Instalación
+### Pasos de InstalaciÃ³n
 
 1. **Clonar el repositorio**
    ```bash
@@ -92,9 +92,9 @@ SGCP/
    cd SGCP
    ```
 
-2. **Configurar la cadena de conexión**
+2. **Configurar la cadena de conexiÃ³n**
    
-   Edita `appsettings.json` y actualiza la cadena de conexión:
+   Edita `appsettings.json` y actualiza la cadena de conexiÃ³n:
    ```json
    {
      "ConnectionStrings": {
@@ -116,15 +116,15 @@ SGCP/
    dotnet run
    ```
 
-5. **Acceder a la aplicación**
+5. **Acceder a la aplicaciÃ³n**
    
    Abre tu navegador en `https://localhost:5001`
 
-## ?? Configuración Inicial de Usuarios
+## ?? ConfiguraciÃ³n Inicial de Usuarios
 
 ### Crear el primer usuario administrador
 
-1. Registra un nuevo usuario en la aplicación
+1. Registra un nuevo usuario en la aplicaciÃ³n
 2. Ejecuta el siguiente SQL para asignar el rol de Administrador:
 
 ```sql
@@ -149,14 +149,14 @@ VALUES ('USER_ID_AQUI', 'ROLE_ID_AQUI')
 <PackageReference Include="MudBlazor" Version="8.15.0" />
 ```
 
-## ??? Comandos Útiles
+## ??? Comandos Ãštiles
 
 ### Regenerar modelos desde la base de datos
 ```bash
 dotnet ef dbcontext scaffold "Server=TU_SERVIDOR;Database=SGCP_DB;Trusted_Connection=True;TrustServerCertificate=True;" Microsoft.EntityFrameworkCore.SqlServer -o Models -c SgcpDbContext --force
 ```
 
-### Crear nueva migración
+### Crear nueva migraciÃ³n
 ```bash
 dotnet ef migrations add NombreDeMigracion --context SgcpDbContext --output-dir Migrations/SgcpDb
 ```
@@ -168,19 +168,19 @@ dotnet build
 
 ## ?? Capturas de Pantalla
 
-*(Agrega capturas de pantalla de tu aplicación aquí)*
+*(Agrega capturas de pantalla de tu aplicaciÃ³n aquÃ­)*
 
 ## ?? Seguridad
 
-- Autenticación basada en ASP.NET Core Identity
-- Autorización por roles (Administrador/Consultor)
-- Protección de rutas sensibles
-- Validación de formularios
+- AutenticaciÃ³n basada en ASP.NET Core Identity
+- AutorizaciÃ³n por roles (Administrador/Consultor)
+- ProtecciÃ³n de rutas sensibles
+- ValidaciÃ³n de formularios
 
-## ?? Documentación Adicional
+## ?? DocumentaciÃ³n Adicional
 
-Para más información, consulta:
-- [Documentación de MudBlazor](https://mudblazor.com/)
+Para mÃ¡s informaciÃ³n, consulta:
+- [DocumentaciÃ³n de MudBlazor](https://mudblazor.com/)
 - [Entity Framework Core](https://learn.microsoft.com/ef/core/)
 - [Blazor](https://learn.microsoft.com/aspnet/core/blazor/)
 
@@ -189,24 +189,13 @@ Para más información, consulta:
 Las contribuciones son bienvenidas. Por favor:
 
 1. Haz un Fork del proyecto
-2. Crea una rama para tu característica (`git checkout -b feature/AmazingFeature`)
+2. Crea una rama para tu caracterÃ­stica (`git checkout -b feature/AmazingFeature`)
 3. Haz commit de tus cambios (`git commit -m 'Add some AmazingFeature'`)
 4. Push a la rama (`git push origin feature/AmazingFeature`)
 5. Abre un Pull Request
 
-## ?? Licencia
-
-Este proyecto es de uso académico para la UABC - Facultad de Ingeniería, Arquitectura y Diseño.
 
 ## ????? Autor
 
-**Héctor Jiménez**
+**HÃ©ctor JimÃ©nez**
 - GitHub: [@hectorjimenezUABC](https://github.com/hectorjimenezUABC)
-
-## ?? Contacto
-
-Para preguntas o soporte, contacta a través de GitHub Issues.
-
----
-
-? Si este proyecto te fue útil, considera darle una estrella en GitHub.
