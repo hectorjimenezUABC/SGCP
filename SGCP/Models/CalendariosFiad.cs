@@ -9,6 +9,9 @@ public partial class CalendariosFiad
 
     public string NombreCalendario { get; set; } = null!;
 
+    /// <summary>Año académico del calendario; único entre calendarios (SRS RF-02).</summary>
+    public int? Anio { get; set; }
+
     public string EstadoCalendario { get; set; } = null!;
 
     public virtual ICollection<Periodo> Periodos { get; set; } = new List<Periodo>();

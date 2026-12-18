@@ -2,13 +2,13 @@
 
 ## ?? Descripción
 
-Sistema de gestión de calendario académico desarrollado con **Blazor .NET 9** y **MudBlazor**. Permite la administración completa de períodos académicos, eventos, días no hábiles y calendarios de la Facultad de Ingeniería, Arquitectura y Diseño (FIAD) de la UABC.
+Sistema de gestión de calendario académico desarrollado con **Blazor .NET 10** y **MudBlazor**. Permite la administración completa de períodos académicos, eventos, días no hábiles y calendarios de la Facultad de Ingeniería, Arquitectura y Diseño (FIAD) de la UABC.
 
 ## ?? Tecnologías Utilizadas
 
-- **Framework**: .NET 9 con Blazor Server
+- **Framework**: .NET 10 con Blazor Server
 - **UI**: MudBlazor v8.15.0
-- **ORM**: Entity Framework Core v9.0 (Database First)
+- **ORM**: Entity Framework Core 10 (Code First con migraciones)
 - **Autenticación**: ASP.NET Core Identity
 - **Base de Datos**: SQL Server (SGCP_DB)
 
@@ -78,47 +78,39 @@ SGCP/
 
 ## ?? Instalación y Configuración
 
-### Requisitos Previos
+### Instalación y ejecución (.NET 10)
 
-- .NET 9 SDK
-- SQL Server (local o remoto)
-- Visual Studio 2022 o VS Code
+Requisitos: .NET 10 SDK y SQL Server (local o en Docker).
 
-### Pasos de Instalación
-
-1. **Clonar el repositorio**
+1. Levantar SQL Server, por ejemplo con Docker:
    ```bash
-   git clone https://github.com/hectorjimenezUABC/SGCP.git
-   cd SGCP
+   docker run -d --name sgcp_mssql -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=<contraseña>" -p 14333:1433 mcr.microsoft.com/mssql/server:2022-latest
    ```
-
-2. **Configurar la cadena de conexión**
-   
-   Edita `appsettings.json` y actualiza la cadena de conexión:
-   ```json
-   {
-     "ConnectionStrings": {
-       "DefaultConnection": "Server=TU_SERVIDOR;Database=SGCP_DB;Trusted_Connection=True;TrustServerCertificate=True;",
-       "SgcpDbConnection": "Server=TU_SERVIDOR;Database=SGCP_DB;Trusted_Connection=True;TrustServerCertificate=True;"
-     }
-   }
+2. Definir las cadenas de conexión como variables de entorno (no se guardan en el repositorio):
+   ```powershell
+   $env:ConnectionStrings__DefaultConnection = "Server=localhost,14333;Database=aspnet-SGCP-Identity;User Id=sa;Password=<contraseña>;TrustServerCertificate=True;"
+   $env:ConnectionStrings__SgcpConnection    = "Server=localhost,14333;Database=SGCP_DB;User Id=sa;Password=<contraseña>;TrustServerCertificate=True;"
    ```
-
-3. **Aplicar migraciones**
+3. Aplicar migraciones (con `dotnet-ef` 10):
    ```bash
    cd SGCP
-   dotnet ef database update
+   dotnet ef database update --context ApplicationDbContext
    dotnet ef database update --context SgcpDbContext
    ```
+4. Ejecutar: `dotnet run --launch-profile http` y abrir http://localhost:5274. El estado del servicio está en `/health`.
+5. Pruebas: `dotnet test` desde la raíz.
 
-4. **Ejecutar el proyecto**
-   ```bash
-   dotnet run
-   ```
+En Development se crean usuarios de prueba (uno por rol) definidos en `appsettings.Development.json` → `SeedUsers`. En otros entornos no se siembran usuarios.
 
-5. **Acceder a la aplicación**
-   
-   Abre tu navegador en `https://localhost:5001`
+## Reglas implementadas del SRS
+
+- Roles: Administrador (escritura), Docente, Estudiante y Auditor (sólo lectura).
+- Estados de periodo Inactivo / Activo / Finalizado; un solo periodo activo; al activar otro, el anterior queda Finalizado.
+- Periodos finalizados, y sus eventos y días no hábiles, son de sólo lectura.
+- No se eliminan periodos con eventos o días no hábiles, ni calendarios con periodos.
+- Calendario con año único; ciclo de periodo único; días no hábiles sin fechas repetidas.
+- Bitácora de auditoría inmutable (tabla `Auditoria` protegida por trigger) consultable en `/auditoria`.
+- Reglas en la capa `Services/` y restricciones (índices únicos, CHECK, llaves sin cascada) en la base de datos.
 
 ## ?? Configuración Inicial de Usuarios
 

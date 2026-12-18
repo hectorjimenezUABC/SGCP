@@ -17,10 +17,60 @@ namespace SGCP.Migrations.SgcpDb
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.9")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+            modelBuilder.Entity("SGCP.Models.AuditoriaRegistro", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Entidad")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("EntidadId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("FechaUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Operacion")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("UsuarioId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("UsuarioNombre")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("ValoresAnteriores")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ValoresNuevos")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "Entidad", "EntidadId" }, "IX_Auditoria_Entidad");
+
+                    b.HasIndex(new[] { "FechaUtc" }, "IX_Auditoria_Fecha");
+
+                    b.ToTable("Auditoria", (string)null);
+                });
 
             modelBuilder.Entity("SGCP.Models.CalendariosFiad", b =>
                 {
@@ -29,6 +79,9 @@ namespace SGCP.Migrations.SgcpDb
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("IdCalendario"));
+
+                    b.Property<int?>("Anio")
+                        .HasColumnType("int");
 
                     b.Property<string>("EstadoCalendario")
                         .IsRequired()
@@ -42,7 +95,19 @@ namespace SGCP.Migrations.SgcpDb
 
                     b.HasKey("IdCalendario");
 
-                    b.ToTable("CalendariosFIAD", (string)null);
+                    b.HasIndex(new[] { "Anio" }, "UX_CalendariosFIAD_Anio")
+                        .IsUnique()
+                        .HasFilter("[Anio] IS NOT NULL");
+
+                    b.HasIndex(new[] { "NombreCalendario" }, "UX_CalendariosFIAD_Nombre")
+                        .IsUnique();
+
+                    b.ToTable("CalendariosFIAD", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CalendariosFIAD_Anio", "[Anio] IS NULL OR [Anio] BETWEEN 2000 AND 2100");
+
+                            t.HasCheckConstraint("CK_CalendariosFIAD_Estado", "[EstadoCalendario] IN ('Activo','Inactivo')");
+                        });
                 });
 
             modelBuilder.Entity("SGCP.Models.Convocatoria", b =>
@@ -106,6 +171,9 @@ namespace SGCP.Migrations.SgcpDb
 
                     b.HasIndex(new[] { "IdPeriodo" }, "IX_DiasNoHabiles_IdPeriodo");
 
+                    b.HasIndex(new[] { "IdPeriodo", "Fecha" }, "UX_DiasNoHabiles_Periodo_Fecha")
+                        .IsUnique();
+
                     b.ToTable("DiasNoHabiles");
                 });
 
@@ -146,7 +214,12 @@ namespace SGCP.Migrations.SgcpDb
 
                     b.HasIndex(new[] { "IdPeriodo" }, "IX_EventosFIAD_IdPeriodo");
 
-                    b.ToTable("EventosFIAD", (string)null);
+                    b.ToTable("EventosFIAD", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EventosFIAD_Fechas", "[FechaFin] >= [FechaInicio]");
+
+                            t.HasCheckConstraint("CK_EventosFIAD_Horas", "[HoraFin] > [HoraInicio]");
+                        });
                 });
 
             modelBuilder.Entity("SGCP.Models.Periodo", b =>
@@ -235,7 +308,28 @@ namespace SGCP.Migrations.SgcpDb
 
                     b.HasIndex(new[] { "IdCalendario" }, "IX_Periodos_IdCalendario");
 
-                    b.ToTable("Periodos");
+                    b.HasIndex(new[] { "CicloPeriodo" }, "UX_Periodos_Ciclo")
+                        .IsUnique()
+                        .HasFilter("[CicloPeriodo] IS NOT NULL");
+
+                    b.HasIndex(new[] { "EstadoPeriodo" }, "UX_Periodos_UnicoActivo")
+                        .IsUnique()
+                        .HasFilter("[EstadoPeriodo] = 'Activo'");
+
+                    b.ToTable("Periodos", t =>
+                        {
+                            t.HasCheckConstraint("CK_Periodos_Clases", "[FechaFinalClases] >= [FechaInicioClases]");
+
+                            t.HasCheckConstraint("CK_Periodos_Encuadres", "[FechaFinalEncuadres] >= [FechaInicialEncuadres]");
+
+                            t.HasCheckConstraint("CK_Periodos_Estado", "[EstadoPeriodo] IN ('Inactivo','Activo','Finalizado')");
+
+                            t.HasCheckConstraint("CK_Periodos_Extraordinarios", "[FechaFinalExtraordinarios] >= [FechaInicialExtraordinarios]");
+
+                            t.HasCheckConstraint("CK_Periodos_Ordinarios", "[FechaFinalOrdinarios] >= [FechaInicialOrdinarios]");
+
+                            t.HasCheckConstraint("CK_Periodos_Rango", "[FechaFinalPeriodo] > [FechaInicioPeriodo]");
+                        });
                 });
 
             modelBuilder.Entity("SGCP.Models.Convocatoria", b =>
@@ -254,7 +348,7 @@ namespace SGCP.Migrations.SgcpDb
                     b.HasOne("SGCP.Models.Periodo", "IdPeriodoNavigation")
                         .WithMany("DiasNoHabiles")
                         .HasForeignKey("IdPeriodo")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("IdPeriodoNavigation");
@@ -265,7 +359,7 @@ namespace SGCP.Migrations.SgcpDb
                     b.HasOne("SGCP.Models.Periodo", "IdPeriodoNavigation")
                         .WithMany("EventosFiads")
                         .HasForeignKey("IdPeriodo")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("IdPeriodoNavigation");
@@ -276,6 +370,7 @@ namespace SGCP.Migrations.SgcpDb
                     b.HasOne("SGCP.Models.CalendariosFiad", "IdCalendarioNavigation")
                         .WithMany("Periodos")
                         .HasForeignKey("IdCalendario")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("IdCalendarioNavigation");

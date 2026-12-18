@@ -1,4 +1,4 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 @using SGCP.Themes
 @using Blazored.Toast
 
@@ -45,6 +45,9 @@
                 <AuthorizeView>
                     <Authorized>
                         <MudMenu Icon="@Icons.Material.Filled.AccountCircle" Color="Color.Inherit" Size="Size.Large" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Style="color: white;">
+                            <AuthorizeView Roles="@Roles.ConsultaAuditoria" Context="audCtx">
+                                <MudMenuItem Href="/auditoria" Icon="@Icons.Material.Filled.History">Bitácora de auditoría</MudMenuItem>
+                            </AuthorizeView>
                             <MudMenuItem OnClick="@Logout">Cerrar Sesión</MudMenuItem>
                         </MudMenu>
                     </Authorized>

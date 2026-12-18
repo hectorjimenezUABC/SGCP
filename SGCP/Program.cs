@@ -1,3 +1,4 @@
+using Blazored.Toast;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -6,12 +7,10 @@ using SGCP.Components;
 using SGCP.Components.Account;
 using SGCP.Data;
 using SGCP.Models;
-using Blazored.Toast;
-using CurrieTechnologies.Razor.SweetAlert2;
+using SGCP.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
@@ -30,17 +29,30 @@ builder.Services.AddAuthentication(options =>
     })
     .AddIdentityCookies();
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(connectionString));
+// Las cadenas de conexión se leen de variables de entorno (ConnectionStrings__DefaultConnection,
+// ConnectionStrings__SgcpConnection) o de user-secrets; no se guardan en el repositorio.
+static string Conexion(IConfiguration config, string nombre) =>
+    config.GetConnectionString(nombre) is { Length: > 0 } valor
+        ? valor
+        : throw new InvalidOperationException(
+            $"Falta la cadena de conexión '{nombre}'. Defínala con la variable de entorno ConnectionStrings__{nombre}.");
 
-var sgcpConnection = builder.Configuration.GetConnectionString("SgcpConnection") ?? throw new InvalidOperationException("Connection string 'SgcpConnection' not found.");
-builder.Services.AddDbContext<SgcpDbContext>(options =>
-    options.UseSqlServer(sgcpConnection));
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseSqlServer(Conexion(builder.Configuration, "DefaultConnection")));
+
+// Fábrica de contextos: cada operación usa su propio DbContext, como se recomienda para Blazor Server.
+// AddDbContextFactory también registra SgcpDbContext como servicio scoped para las vistas de sólo lectura.
+builder.Services.AddDbContextFactory<SgcpDbContext>(options =>
+    options.UseSqlServer(Conexion(builder.Configuration, "SgcpConnection")));
 
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
-builder.Services.AddIdentityCore<ApplicationUser>(options => options.SignIn.RequireConfirmedAccount = true)
+builder.Services.AddIdentityCore<ApplicationUser>(options =>
+    {
+        options.SignIn.RequireConfirmedAccount = true;
+        options.Password.RequiredLength = 8;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+    })
     .AddRoles<IdentityRole>()
     .AddEntityFrameworkStores<ApplicationDbContext>()
     .AddSignInManager()
@@ -48,38 +60,48 @@ builder.Services.AddIdentityCore<ApplicationUser>(options => options.SignIn.Requ
 
 builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
 
+// Capa de servicios con las reglas del SRS.
+builder.Services.AddScoped<IUsuarioActual, UsuarioActual>();
+builder.Services.AddScoped<CalendarioService>();
+builder.Services.AddScoped<PeriodoService>();
+builder.Services.AddScoped<EventoService>();
+builder.Services.AddScoped<DiaNoHabilService>();
+builder.Services.AddScoped<AuditoriaService>();
+
+// RNF-12: endpoint de salud para el monitoreo de disponibilidad.
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<SgcpDbContext>("sgcp-db")
+    .AddDbContextCheck<ApplicationDbContext>("identity-db");
+
 var app = builder.Build();
 
-// Seed roles and users
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
     await RoleSeeder.SeedRolesAsync(services);
-    await UserSeeder.SeedUsersAsync(services);
+    if (app.Environment.IsDevelopment())
+        await UserSeeder.SeedUsersAsync(services, app.Configuration, app.Logger);
 }
 
-// Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
     app.UseMigrationsEndPoint();
 }
 else
 {
+    // RNF-05: sólo HTTPS fuera de desarrollo.
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
+    app.UseHttpsRedirection();
 }
-
-app.UseHttpsRedirection();
-
 
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+app.MapHealthChecks("/health");
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
-// Add additional endpoints required by the Identity /Account Razor components.
 app.MapAdditionalIdentityEndpoints();
 
 app.Run();

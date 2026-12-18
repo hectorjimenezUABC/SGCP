@@ -1,12 +1,11 @@
 @page "/eventos"
 @using Microsoft.AspNetCore.Authorization
-@using Microsoft.EntityFrameworkCore
 @using SGCP.Models
-@inject SgcpDbContext DbContext
+@inject EventoService EventoSrv
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject IToastService ToastService
-@attribute [Authorize(Roles = "Administrador,Consultor")]
+@attribute [Authorize]
 
 <PageTitle>Eventos FIAD</PageTitle>
 
@@ -38,7 +37,11 @@
                     Existen: @(eventosFiltrados?.Count ?? 0) eventos.
                 </MudText>
 
-                @if (eventos == null)
+                @if (errorCarga)
+                {
+                    <MudAlert Severity="Severity.Error">No fue posible cargar la información. Intente de nuevo más tarde.</MudAlert>
+                }
+                else if (eventos == null)
                 {
                     <MudProgressCircular Color="Color.Success" Indeterminate="true" />
                 }
@@ -89,10 +92,19 @@
                             <AuthorizeView Roles="Administrador" Context="auth">
                                 <Authorized>
                                     <MudTd DataLabel="ACCIONES">
-                                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small"
-                                                       OnClick="@(() => EditarEvento(context.IdEvento))" />
-                                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
-                                                       OnClick="@(() => EliminarEvento(context))" />
+                                        @if (context.IdPeriodoNavigation?.EstadoPeriodo == EstadosPeriodo.Finalizado)
+                                        {
+                                            <MudTooltip Text="Periodo finalizado: sólo lectura">
+                                                <MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" />
+                                            </MudTooltip>
+                                        }
+                                        else
+                                        {
+                                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small"
+                                                           OnClick="@(() => EditarEvento(context.IdEvento))" aria-label="Editar evento" />
+                                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                                           OnClick="@(() => EliminarEvento(context))" aria-label="Eliminar evento" />
+                                        }
                                     </MudTd>
                                 </Authorized>
                             </AuthorizeView>
@@ -104,8 +116,9 @@
 
 @code {
     private List<EventosFiad>? eventos;
-    private List<EventosFiad>? eventosFiltrados;
+    private List<EventosFiad> eventosFiltrados = new();
     private string searchText = string.Empty;
+    private bool errorCarga;
 
     protected override async Task OnInitializedAsync()
     {
@@ -114,60 +127,41 @@
 
     private async Task CargarEventos()
     {
-        eventos = await DbContext.EventosFiads
-            .Include(e => e.IdPeriodoNavigation)
-            .OrderBy(e => e.FechaInicio)
-            .ToListAsync();
-        eventosFiltrados = eventos;
+        try
+        {
+            eventos = await EventoSrv.ListarAsync();
+            errorCarga = false;
+            Buscar();
+        }
+        catch (Exception)
+        {
+            eventos = null;
+            errorCarga = true;
+        }
     }
 
     private void Buscar()
     {
         if (eventos == null) return;
-
-        if (string.IsNullOrWhiteSpace(searchText))
-        {
-            eventosFiltrados = eventos;
-        }
-        else
-        {
-            eventosFiltrados = eventos
-                .Where(e => e.NombreEvento.Contains(searchText, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-        }
+        eventosFiltrados = string.IsNullOrWhiteSpace(searchText)
+            ? eventos
+            : eventos.Where(e => e.NombreEvento.Contains(searchText, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
-    private void Regresar()
-    {
-        Navigation.NavigateTo("/");
-    }
+    private void Regresar() => Navigation.NavigateTo("/");
 
-    private void VerCalendario()
-    {
-        Navigation.NavigateTo("/calendario");
-    }
+    private void VerCalendario() => Navigation.NavigateTo("/calendario");
 
-    private void NuevoEvento()
-    {
-        Navigation.NavigateTo("/eventos/crear");
-    }
+    private void NuevoEvento() => Navigation.NavigateTo("/eventos/crear");
 
-    private void EditarEvento(int id)
-    {
-        Navigation.NavigateTo($"/eventos/editar/{id}");
-    }
+    private void EditarEvento(int id) => Navigation.NavigateTo($"/eventos/editar/{id}");
 
     private async Task EliminarEvento(EventosFiad evento)
     {
         var confirmed = await JS.InvokeAsync<bool>("confirm", $"¿Está seguro de eliminar el evento '{evento.NombreEvento}'?");
+        if (!confirmed) return;
 
-        if (confirmed)
-        {
-            DbContext.EventosFiads.Remove(evento);
-            await DbContext.SaveChangesAsync();
-            ToastService.ShowSuccess("Evento eliminado exitosamente");
-            await CargarEventos();
-            Buscar();
-        }
+        ToastService.Mostrar(await EventoSrv.EliminarAsync(evento.IdEvento));
+        await CargarEventos();
     }
 }

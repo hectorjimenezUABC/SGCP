@@ -1,12 +1,11 @@
 @page "/periodos"
 @using Microsoft.AspNetCore.Authorization
-@using Microsoft.EntityFrameworkCore
 @using SGCP.Models
-@inject SgcpDbContext DbContext
+@inject PeriodoService PeriodoSrv
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject IToastService ToastService
-@attribute [Authorize(Roles = "Administrador,Consultor")]
+@attribute [Authorize]
 
 <PageTitle>Períodos</PageTitle>
 
@@ -38,7 +37,11 @@
                     Existen: @(periodosFiltrados?.Count ?? 0) periodos.
                 </MudText>
 
-                @if (periodos == null)
+                @if (errorCarga)
+                {
+                    <MudAlert Severity="Severity.Error">No fue posible cargar la información de periodos. Intente de nuevo más tarde.</MudAlert>
+                }
+                else if (periodos == null)
                 {
                     <MudProgressCircular Color="Color.Success" Indeterminate="true" />
                 }
@@ -47,6 +50,7 @@
                     <MudTable Items="@(new List<Periodo>())" Elevation="0" Style="border: 1px solid #e0e0e0;">
                         <HeaderContent>
                             <MudTh Style="background-color: #f5f5f5; font-weight: 600;">NOMBRE</MudTh>
+                            <MudTh Style="background-color: #f5f5f5; font-weight: 600;">CALENDARIO</MudTh>
                             <MudTh Style="background-color: #f5f5f5; font-weight: 600;">FECHA INICIO</MudTh>
                             <MudTh Style="background-color: #f5f5f5; font-weight: 600;">FECHA FIN</MudTh>
                             <MudTh Style="background-color: #f5f5f5; font-weight: 600;">ESTADO</MudTh>
@@ -68,6 +72,7 @@
                     <MudTable Items="@periodosFiltrados" Hover="true" Elevation="0" Style="border: 1px solid #e0e0e0;">
                         <HeaderContent>
                             <MudTh Style="background-color: #f5f5f5; font-weight: 600;">NOMBRE</MudTh>
+                            <MudTh Style="background-color: #f5f5f5; font-weight: 600;">CALENDARIO</MudTh>
                             <MudTh Style="background-color: #f5f5f5; font-weight: 600;">FECHA INICIO</MudTh>
                             <MudTh Style="background-color: #f5f5f5; font-weight: 600;">FECHA FIN</MudTh>
                             <MudTh Style="background-color: #f5f5f5; font-weight: 600;">ESTADO</MudTh>
@@ -79,20 +84,41 @@
                         </HeaderContent>
                         <RowTemplate>
                             <MudTd DataLabel="NOMBRE">@context.CicloPeriodo</MudTd>
+                            <MudTd DataLabel="CALENDARIO">@context.IdCalendarioNavigation?.NombreCalendario</MudTd>
                             <MudTd DataLabel="FECHA INICIO">@context.FechaInicioPeriodo.ToString("dd/MM/yyyy")</MudTd>
                             <MudTd DataLabel="FECHA FIN">@context.FechaFinalPeriodo.ToString("dd/MM/yyyy")</MudTd>
                             <MudTd DataLabel="ESTADO">
-                                <MudChip T="string" Size="Size.Small" Color="@(context.EstadoPeriodo == "Activo" ? Color.Success : Color.Default)">
+                                <MudChip T="string" Size="Size.Small" Color="@ColorEstado(context.EstadoPeriodo)">
                                     @context.EstadoPeriodo
                                 </MudChip>
                             </MudTd>
                             <AuthorizeView Roles="Administrador" Context="auth">
                                 <Authorized>
                                     <MudTd DataLabel="ACCIONES">
-                                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small"
-                                                       OnClick="@(() => EditarPeriodo(context.Id))" Title="Editar" />
-                                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
-                                                       OnClick="@(() => EliminarPeriodo(context))" Title="Eliminar" />
+                                        @if (context.EstadoPeriodo == EstadosPeriodo.Finalizado)
+                                        {
+                                            <MudTooltip Text="Periodo finalizado: sólo lectura">
+                                                <MudIcon Icon="@Icons.Material.Filled.Lock" Color="Color.Default" Size="Size.Small" />
+                                            </MudTooltip>
+                                        }
+                                        else
+                                        {
+                                            @if (context.EstadoPeriodo != EstadosPeriodo.Activo)
+                                            {
+                                                <MudTooltip Text="Activar periodo">
+                                                    <MudIconButton Icon="@Icons.Material.Filled.PlayCircle" Color="Color.Success" Size="Size.Small"
+                                                                   OnClick="@(() => ActivarPeriodo(context))" aria-label="Activar periodo" />
+                                                </MudTooltip>
+                                            }
+                                            <MudTooltip Text="Editar">
+                                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small"
+                                                               OnClick="@(() => EditarPeriodo(context.Id))" aria-label="Editar periodo" />
+                                            </MudTooltip>
+                                            <MudTooltip Text="Eliminar">
+                                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                                               OnClick="@(() => EliminarPeriodo(context))" aria-label="Eliminar periodo" />
+                                            </MudTooltip>
+                                        }
                                     </MudTd>
                                 </Authorized>
                             </AuthorizeView>
@@ -106,6 +132,7 @@
     private List<Periodo>? periodos;
     private List<Periodo> periodosFiltrados = new();
     private string searchText = "";
+    private bool errorCarga;
 
     protected override async Task OnInitializedAsync()
     {
@@ -114,61 +141,59 @@
 
     private async Task CargarPeriodos()
     {
-        periodos = await DbContext.Periodos
-            .Include(p => p.IdCalendarioNavigation)
-            .OrderByDescending(p => p.FechaInicioPeriodo)
-            .ToListAsync();
-        
-        periodosFiltrados = periodos ?? new List<Periodo>();
+        try
+        {
+            periodos = await PeriodoSrv.ListarAsync();
+            errorCarga = false;
+            Buscar();
+        }
+        catch (Exception)
+        {
+            // RF-08 fracaso: no se muestran datos parciales.
+            periodos = null;
+            errorCarga = true;
+        }
     }
 
     private void Buscar()
     {
         if (periodos == null) return;
-
-        if (string.IsNullOrWhiteSpace(searchText))
-        {
-            periodosFiltrados = periodos;
-        }
-        else
-        {
-            periodosFiltrados = periodos
-                .Where(p => p.CicloPeriodo != null && p.CicloPeriodo.Contains(searchText, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-        }
+        periodosFiltrados = string.IsNullOrWhiteSpace(searchText)
+            ? periodos
+            : periodos.Where(p => p.CicloPeriodo != null && p.CicloPeriodo.Contains(searchText, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
-    private void Regresar()
+    private static Color ColorEstado(string estado) => estado switch
     {
-        Navigation.NavigateTo("/");
-    }
+        EstadosPeriodo.Activo => Color.Success,
+        EstadosPeriodo.Finalizado => Color.Dark,
+        _ => Color.Default,
+    };
 
-    private void VerCalendario()
-    {
-        Navigation.NavigateTo("/calendario");
-    }
+    private void Regresar() => Navigation.NavigateTo("/");
 
-    private void NuevoPeriodo()
-    {
-        Navigation.NavigateTo("/periodos/crear");
-    }
+    private void VerCalendario() => Navigation.NavigateTo("/calendario");
 
-    private void EditarPeriodo(int id)
+    private void NuevoPeriodo() => Navigation.NavigateTo("/periodos/crear");
+
+    private void EditarPeriodo(int id) => Navigation.NavigateTo($"/periodos/editar/{id}");
+
+    private async Task ActivarPeriodo(Periodo periodo)
     {
-        Navigation.NavigateTo($"/periodos/editar/{id}");
+        var confirmed = await JS.InvokeAsync<bool>("confirm",
+            $"¿Activar el periodo {periodo.CicloPeriodo}? El periodo activo actual pasará a Finalizado y quedará de sólo lectura.");
+        if (!confirmed) return;
+
+        ToastService.Mostrar(await PeriodoSrv.ActivarAsync(periodo.Id));
+        await CargarPeriodos();
     }
 
     private async Task EliminarPeriodo(Periodo periodo)
     {
         var confirmed = await JS.InvokeAsync<bool>("confirm", $"¿Está seguro de eliminar el período del ciclo {periodo.CicloPeriodo}?");
+        if (!confirmed) return;
 
-        if (confirmed)
-        {
-            DbContext.Periodos.Remove(periodo);
-            await DbContext.SaveChangesAsync();
-            ToastService.ShowSuccess("Período eliminado exitosamente");
-            await CargarPeriodos();
-            Buscar();
-        }
+        ToastService.Mostrar(await PeriodoSrv.EliminarAsync(periodo.Id));
+        await CargarPeriodos();
     }
 }

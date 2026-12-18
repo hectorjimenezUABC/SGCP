@@ -3,7 +3,7 @@
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.EntityFrameworkCore
 @using SGCP.Models
-@inject SgcpDbContext DbContext
+@inject CalendarioService Calendarios
 @inject NavigationManager Navigation
 @inject IToastService ToastService
 @attribute [Authorize(Roles = "Administrador")]
@@ -47,6 +47,11 @@
     
     <MudCard Class="form-card" Elevation="0">
         <MudCardContent Style="padding: 32px;">
+            @if (soloLectura)
+            {
+                <MudAlert Severity="Severity.Warning" Class="mb-4">El calendario contiene un periodo finalizado y no puede ser editado.</MudAlert>
+            }
+            <ErroresValidacion Errores="errores" />
             <EditForm Model="@calendario" OnValidSubmit="GuardarCalendario">
                 <DataAnnotationsValidator />
 
@@ -56,6 +61,10 @@
                               Required="true" 
                               Class="mb-5"
                               Style="font-size: 16px;" />
+
+                <MudNumericField T="int?" @bind-Value="calendario.Anio"
+                                 Label="Año" Min="2000" Max="2100"
+                                 Variant="Variant.Outlined" Class="mb-5" Style="font-size: 16px;" />
 
                 <MudSelect T="string" 
                            Label="Estado" 
@@ -71,7 +80,7 @@
         <MudCardActions Style="padding: 24px 32px; background: #f8f9fa; border-top: 1px solid #e0e0e0;">
             <MudButton Variant="Variant.Filled" 
                        Color="Color.Success" 
-                       OnClick="GuardarCalendario" 
+                       OnClick="GuardarCalendario" Disabled="@(guardando || soloLectura)" 
                        StartIcon="@Icons.Material.Filled.Save"
                        Size="Size.Large"
                        Style="font-weight: 600; padding: 12px 32px; text-transform: none; font-size: 15px;">
@@ -93,60 +102,42 @@
     [Parameter]
     public int? Id { get; set; }
 
-    private CalendariosFiad calendario = new() { EstadoCalendario = "Activo" };
+    // RF-02 alterno: si no se elige estado, se guarda como Inactivo.
+    private CalendariosFiad calendario = new() { EstadoCalendario = EstadosCalendario.Inactivo, Anio = DateTime.Today.Year };
+    private List<ErrorValidacion> errores = new();
+    private bool guardando;
+    private bool soloLectura;
 
     protected override async Task OnInitializedAsync()
     {
         if (Id.HasValue)
         {
-            var calendarioExistente = await DbContext.CalendariosFiads.FindAsync(Id.Value);
-            if (calendarioExistente != null)
-            {
-                calendario = calendarioExistente;
-            }
-            else
+            var existente = await Calendarios.ObtenerAsync(Id.Value);
+            if (existente is null)
             {
                 Navigation.NavigateTo("/calendarios");
+                return;
             }
+            calendario = existente;
+            soloLectura = await Calendarios.TienePeriodoFinalizadoAsync(Id.Value);
         }
     }
 
     private async Task GuardarCalendario()
     {
-        // Validar que no haya otro calendario activo si este se está marcando como activo
-        if (calendario.EstadoCalendario == "Activo")
+        if (guardando) return;
+        guardando = true;
+        try
         {
-            var otroCalendarioActivo = await DbContext.CalendariosFiads
-                .Where(c => c.EstadoCalendario == "Activo" && c.IdCalendario != calendario.IdCalendario)
-                .FirstOrDefaultAsync();
-
-            if (otroCalendarioActivo != null)
-            {
-                ToastService.ShowError($"Ya existe un calendario activo: {otroCalendarioActivo.NombreCalendario}. Solo puede haber un calendario activo a la vez.");
-                
-                // Recargar el calendario desde la base de datos para descartar cambios
-                if (Id.HasValue)
-                {
-                    var entry = DbContext.Entry(calendario);
-                    await entry.ReloadAsync();
-                }
-                return;
-            }
+            var r = await Calendarios.GuardarAsync(calendario);
+            errores = r.Errores;
+            ToastService.Mostrar(r);
+            if (r.Exito) Navigation.NavigateTo("/calendarios");
         }
-
-        if (Id.HasValue)
+        finally
         {
-            DbContext.CalendariosFiads.Update(calendario);
-            ToastService.ShowSuccess("Calendario actualizado exitosamente");
+            guardando = false;
         }
-        else
-        {
-            DbContext.CalendariosFiads.Add(calendario);
-            ToastService.ShowSuccess("Calendario creado exitosamente");
-        }
-
-        await DbContext.SaveChangesAsync();
-        Navigation.NavigateTo("/calendarios");
     }
 
     private void Cancelar()

@@ -1,0 +1,18 @@
+@* Muestra errores con campo, motivo y acción correctiva (SRS RNF-10). *@
+@if (Errores is { Count: > 0 })
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="my-3" role="alert">
+        <MudText Typo="Typo.subtitle2" Class="mb-1">@Titulo</MudText>
+        <ul style="margin: 0; padding-left: 18px;">
+            @foreach (var e in Errores)
+            {
+                <li><b>@e.Campo:</b> @e.Motivo. <i>@e.Accion.</i></li>
+            }
+        </ul>
+    </MudAlert>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<ErrorValidacion>? Errores { get; set; }
+    [Parameter] public string Titulo { get; set; } = "Corrija lo siguiente antes de guardar";
+}

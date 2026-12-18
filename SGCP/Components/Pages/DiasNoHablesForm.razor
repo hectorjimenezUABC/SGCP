@@ -1,9 +1,9 @@
 @page "/diasnohables/crear"
 @page "/diasnohables/editar/{Id:int}"
 @using Microsoft.AspNetCore.Authorization
-@using Microsoft.EntityFrameworkCore
 @using SGCP.Models
-@inject SgcpDbContext DbContext
+@inject DiaNoHabilService Dias
+@inject PeriodoService Periodos
 @inject NavigationManager Navigation
 @inject IToastService ToastService
 @attribute [Authorize(Roles = "Administrador")]
@@ -14,24 +14,28 @@
 
 <MudCard>
     <MudCardContent>
+        @if (soloLectura)
+        {
+            <MudAlert Severity="Severity.Warning" Class="mb-4">El periodo de este día no hábil está finalizado; el registro es de sólo lectura.</MudAlert>
+        }
         <EditForm Model="@dia" OnValidSubmit="GuardarDia">
             <DataAnnotationsValidator />
 
             <MudGrid>
                 <MudItem xs="12" md="6">
-                    <MudSelect T="int" Label="Período" @bind-Value="dia.IdPeriodo" Required="true">
+                    <MudSelect T="int" Label="Período" @bind-Value="dia.IdPeriodo" @bind-Value:after="Revalidar" Required="true">
                         @if (periodos != null)
                         {
                             @foreach (var periodo in periodos)
                             {
-                                <MudSelectItem Value="@periodo.Id">@periodo.CicloPeriodo - @periodo.FechaInicioPeriodo.ToString("dd/MM/yyyy")</MudSelectItem>
+                                <MudSelectItem Value="@periodo.Id">@periodo.CicloPeriodo (@periodo.EstadoPeriodo) · @periodo.FechaInicioPeriodo.ToString("dd/MM/yyyy") a @periodo.FechaFinalPeriodo.ToString("dd/MM/yyyy")</MudSelectItem>
                             }
                         }
                     </MudSelect>
                 </MudItem>
 
                 <MudItem xs="12" md="6">
-                    <MudDatePicker Label="Fecha" @bind-Date="fecha" DateFormat="dd/MM/yyyy" Required="true" />
+                    <MudDatePicker Label="Fecha" @bind-Date="fecha" @bind-Date:after="Revalidar" DateFormat="dd/MM/yyyy" Required="true" />
                 </MudItem>
 
                 <MudItem xs="12">
@@ -40,9 +44,10 @@
                 </MudItem>
             </MudGrid>
         </EditForm>
+        <ErroresValidacion Errores="errores" Titulo="Revise estos datos" />
     </MudCardContent>
     <MudCardActions>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GuardarDia" 
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GuardarDia" Disabled="@(guardando || soloLectura)" 
                    StartIcon="@Icons.Material.Filled.Save">
             Guardar
         </MudButton>
@@ -60,81 +65,62 @@
     private DiasNoHabile dia = new();
     private List<Periodo>? periodos;
     private DateTime? fecha;
+    private List<ErrorValidacion> errores = new();
+    private bool guardando;
+    private bool soloLectura;
 
     protected override async Task OnInitializedAsync()
     {
-        periodos = await DbContext.Periodos
-            .OrderByDescending(p => p.FechaInicioPeriodo)
-            .ToListAsync();
+        periodos = (await Periodos.ListarAsync()).Where(p => p.EstadoPeriodo != EstadosPeriodo.Finalizado).ToList();
 
         if (Id.HasValue)
         {
-            var diaExistente = await DbContext.DiasNoHabiles.FindAsync(Id.Value);
-            if (diaExistente != null)
-            {
-                dia = diaExistente;
-                fecha = dia.Fecha;
-            }
-            else
+            var existente = await Dias.ObtenerAsync(Id.Value);
+            if (existente is null)
             {
                 Navigation.NavigateTo("/diasnohables");
+                return;
             }
+            dia = existente;
+            fecha = dia.Fecha;
+            soloLectura = existente.IdPeriodoNavigation.EstadoPeriodo == EstadosPeriodo.Finalizado;
+            if (soloLectura) periodos.Insert(0, existente.IdPeriodoNavigation);
         }
+        else
+        {
+            // RF-10: el día no hábil se vincula al periodo activo.
+            var activo = periodos.FirstOrDefault(p => p.EstadoPeriodo == EstadosPeriodo.Activo);
+            if (activo is null)
+                errores = [new("Periodo", "No hay un periodo activo", "Active un periodo en Gestión de Periodos antes de registrar días no hábiles")];
+            else
+                dia.IdPeriodo = activo.Id;
+        }
+    }
+
+    /// <summary>RNF-08: avisa en vivo si la fecha cae fuera del periodo.</summary>
+    private void Revalidar()
+    {
+        var p = periodos?.FirstOrDefault(x => x.Id == dia.IdPeriodo);
+        errores = p is not null && fecha is { } f && (f < p.FechaInicioPeriodo || f > p.FechaFinalPeriodo)
+            ? [new("Fecha", $"La fecha está fuera del periodo ({p.FechaInicioPeriodo:dd/MM/yyyy} a {p.FechaFinalPeriodo:dd/MM/yyyy})", "Elija una fecha dentro del rango del periodo")]
+            : [];
     }
 
     private async Task GuardarDia()
     {
-        // Validar campos requeridos
-        if (!fecha.HasValue)
-        {
-            ToastService.ShowError("La fecha es requerida");
-            return;
-        }
-
-        if (dia.IdPeriodo == 0)
-        {
-            ToastService.ShowError("Debe seleccionar un período");
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(dia.Motivo))
-        {
-            ToastService.ShowError("El motivo es requerido");
-            return;
-        }
-
-        dia.Fecha = fecha.Value;
-
-        // Validar que la fecha esté dentro del rango del período seleccionado
-        var periodoSeleccionado = await DbContext.Periodos.FindAsync(dia.IdPeriodo);
-        if (periodoSeleccionado != null)
-        {
-            if (dia.Fecha < periodoSeleccionado.FechaInicioPeriodo || dia.Fecha > periodoSeleccionado.FechaFinalPeriodo)
-            {
-                ToastService.ShowError($"La fecha debe estar dentro del período seleccionado ({periodoSeleccionado.FechaInicioPeriodo:dd/MM/yyyy} - {periodoSeleccionado.FechaFinalPeriodo:dd/MM/yyyy})");
-                return;
-            }
-        }
-
+        if (guardando) return;
+        dia.Fecha = fecha ?? default;
+        guardando = true;
         try
         {
-            if (Id.HasValue)
-            {
-                DbContext.DiasNoHabiles.Update(dia);
-                ToastService.ShowSuccess("Día no hábil actualizado exitosamente");
-            }
-            else
-            {
-                DbContext.DiasNoHabiles.Add(dia);
-                ToastService.ShowSuccess("Día no hábil creado exitosamente");
-            }
-
-            await DbContext.SaveChangesAsync();
-            Navigation.NavigateTo("/diasnohables");
+            var r = await Dias.GuardarAsync(dia);
+            errores = r.Errores;
+            ToastService.Mostrar(r);
+            if (r.Exito) Navigation.NavigateTo("/diasnohables");
         }
-        catch (Exception ex)
+        finally
         {
-            ToastService.ShowError($"Error al guardar: {ex.Message}");
+            guardando = false;
         }
     }
 

@@ -1,0 +1,112 @@
+@page "/auditoria"
+@using Microsoft.AspNetCore.Authorization
+@using System.Text.Json
+@inject AuditoriaService AuditoriaSrv
+@attribute [Authorize(Roles = Roles.ConsultaAuditoria)]
+
+<PageTitle>Bitácora de auditoría</PageTitle>
+
+<MudText Typo="Typo.h4" Style="color:#00753E; font-weight:600;" Class="mb-2">Bitácora de auditoría</MudText>
+<MudText Typo="Typo.body2" Class="mb-4" Style="color:#666;">
+    Registro inmutable de cada alta, cambio y baja de periodos, calendarios, eventos y días no hábiles (SRS RNF-04).
+</MudText>
+
+<MudPaper Class="pa-4 mb-4" Elevation="0" Style="border:1px solid #e0e0e0;">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="4">
+            <MudSelect T="string" Label="Entidad" @bind-Value="entidad" @bind-Value:after="Cargar" Variant="Variant.Outlined" Clearable="true">
+                <MudSelectItem Value="@("Periodo")">Periodo</MudSelectItem>
+                <MudSelectItem Value="@("CalendarioFiad")">Calendario FIAD</MudSelectItem>
+                <MudSelectItem Value="@("EventoFiad")">Evento FIAD</MudSelectItem>
+                <MudSelectItem Value="@("DiaNoHabil")">Día no hábil</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" sm="4">
+            <MudDatePicker Label="Desde" @bind-Date="desde" @bind-Date:after="Cargar" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Clearable="true" />
+        </MudItem>
+        <MudItem xs="6" sm="4">
+            <MudDatePicker Label="Hasta" @bind-Date="hasta" @bind-Date:after="Cargar" DateFormat="dd/MM/yyyy" Variant="Variant.Outlined" Clearable="true" />
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (error)
+{
+    <MudAlert Severity="Severity.Error">No fue posible cargar la bitácora. Intente de nuevo más tarde.</MudAlert>
+}
+else if (registros is null)
+{
+    <MudProgressCircular Color="Color.Success" Indeterminate="true" />
+}
+else
+{
+    <MudTable Items="registros" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm" Elevation="0" Style="border:1px solid #e0e0e0;">
+        <HeaderContent>
+            <MudTh>Fecha</MudTh>
+            <MudTh>Usuario</MudTh>
+            <MudTh>Operación</MudTh>
+            <MudTh>Entidad</MudTh>
+            <MudTh>Cambios</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Fecha">@context.FechaUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</MudTd>
+            <MudTd DataLabel="Usuario">@(context.UsuarioNombre ?? context.UsuarioId)</MudTd>
+            <MudTd DataLabel="Operación">
+                <MudChip T="string" Size="Size.Small" Color="@(context.Operacion switch { "Crear" => Color.Success, "Eliminar" => Color.Error, _ => Color.Info })">@context.Operacion</MudChip>
+            </MudTd>
+            <MudTd DataLabel="Entidad">@context.Entidad #@context.EntidadId</MudTd>
+            <MudTd DataLabel="Cambios">
+                @foreach (var c in Cambios(context))
+                {
+                    <div style="font-size: 12px;"><b>@c.Campo:</b> <span style="color:#b71c1c;">@c.Antes</span> → <span style="color:#1b5e20;">@c.Despues</span></div>
+                }
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText>No hay registros de auditoría con esos filtros.</MudText>
+        </NoRecordsContent>
+        <PagerContent>
+            <MudTablePager RowsPerPageString="Filas por página:" />
+        </PagerContent>
+    </MudTable>
+}
+
+@code {
+    private List<AuditoriaRegistro>? registros;
+    private string? entidad;
+    private DateTime? desde;
+    private DateTime? hasta;
+    private bool error;
+
+    protected override Task OnInitializedAsync() => Cargar();
+
+    private async Task Cargar()
+    {
+        try
+        {
+            registros = await AuditoriaSrv.ListarAsync(entidad, desde, hasta);
+            error = false;
+        }
+        catch (Exception)
+        {
+            error = true;
+        }
+    }
+
+    private sealed record Cambio(string Campo, string Antes, string Despues);
+
+    private static IEnumerable<Cambio> Cambios(AuditoriaRegistro r)
+    {
+        var antes = Leer(r.ValoresAnteriores);
+        var despues = Leer(r.ValoresNuevos);
+        foreach (var campo in antes.Keys.Union(despues.Keys))
+            yield return new Cambio(campo, antes.GetValueOrDefault(campo, "—"), despues.GetValueOrDefault(campo, "—"));
+    }
+
+    private static Dictionary<string, string> Leer(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new();
+        var datos = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json) ?? new();
+        return datos.ToDictionary(kv => kv.Key, kv => kv.Value.ValueKind == JsonValueKind.Null ? "—" : kv.Value.ToString());
+    }
+}

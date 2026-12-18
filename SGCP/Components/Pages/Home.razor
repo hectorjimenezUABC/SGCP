@@ -1,4 +1,4 @@
-﻿@page "/"
+@page "/"
 @using Microsoft.AspNetCore.Components.Authorization
 @inject NavigationManager Navigation
 
@@ -22,6 +22,14 @@
             </Authorized>
         </AuthorizeView>
         
+        <AuthorizeView Roles="Auditor">
+            <Authorized Context="auditorAuth">
+                @{
+                    Navigation.NavigateTo("/auditoria", true);
+                }
+            </Authorized>
+        </AuthorizeView>
+
         <AuthorizeView Roles="Administrador">
             <Authorized Context="adminAuth">
                 <style>

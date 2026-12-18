@@ -1,12 +1,11 @@
 @page "/diasnohables"
 @using Microsoft.AspNetCore.Authorization
-@using Microsoft.EntityFrameworkCore
 @using SGCP.Models
-@inject SgcpDbContext DbContext
+@inject DiaNoHabilService Dias
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject IToastService ToastService
-@attribute [Authorize(Roles = "Administrador,Consultor")]
+@attribute [Authorize]
 
 <PageTitle>Días No Hábiles</PageTitle>
 
@@ -38,7 +37,11 @@
                     Existen: @(diasFiltrados?.Count ?? 0) días no hábiles.
                 </MudText>
 
-                @if (dias == null)
+                @if (errorCarga)
+                {
+                    <MudAlert Severity="Severity.Error">No fue posible cargar la información. Intente de nuevo más tarde.</MudAlert>
+                }
+                else if (dias == null)
                 {
                     <MudProgressCircular Color="Color.Success" Indeterminate="true" />
                 }
@@ -80,10 +83,19 @@
                             <AuthorizeView Roles="Administrador" Context="auth">
                                 <Authorized>
                                     <MudTd DataLabel="ACCIONES">
-                                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small"
-                                                       OnClick="@(() => EditarDia(context.IdDiaNoHabil))" />
-                                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
-                                                       OnClick="@(() => EliminarDia(context))" />
+                                        @if (context.IdPeriodoNavigation?.EstadoPeriodo == EstadosPeriodo.Finalizado)
+                                        {
+                                            <MudTooltip Text="Periodo finalizado: sólo lectura">
+                                                <MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" />
+                                            </MudTooltip>
+                                        }
+                                        else
+                                        {
+                                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small"
+                                                           OnClick="@(() => EditarDia(context.IdDiaNoHabil))" aria-label="Editar día no hábil" />
+                                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                                           OnClick="@(() => EliminarDia(context))" aria-label="Eliminar día no hábil" />
+                                        }
                                     </MudTd>
                                 </Authorized>
                             </AuthorizeView>
@@ -95,8 +107,9 @@
 
 @code {
     private List<DiasNoHabile>? dias;
-    private List<DiasNoHabile>? diasFiltrados;
+    private List<DiasNoHabile> diasFiltrados = new();
     private string searchText = string.Empty;
+    private bool errorCarga;
 
     protected override async Task OnInitializedAsync()
     {
@@ -105,60 +118,41 @@
 
     private async Task CargarDias()
     {
-        dias = await DbContext.DiasNoHabiles
-            .Include(d => d.IdPeriodoNavigation)
-            .OrderBy(d => d.Fecha)
-            .ToListAsync();
-        diasFiltrados = dias;
+        try
+        {
+            dias = await Dias.ListarAsync();
+            errorCarga = false;
+            Buscar();
+        }
+        catch (Exception)
+        {
+            dias = null;
+            errorCarga = true;
+        }
     }
 
     private void Buscar()
     {
         if (dias == null) return;
-
-        if (string.IsNullOrWhiteSpace(searchText))
-        {
-            diasFiltrados = dias;
-        }
-        else
-        {
-            diasFiltrados = dias
-                .Where(d => d.Motivo.Contains(searchText, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-        }
+        diasFiltrados = string.IsNullOrWhiteSpace(searchText)
+            ? dias
+            : dias.Where(d => d.Motivo.Contains(searchText, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
-    private void Regresar()
-    {
-        Navigation.NavigateTo("/");
-    }
+    private void Regresar() => Navigation.NavigateTo("/");
 
-    private void VerCalendario()
-    {
-        Navigation.NavigateTo("/calendario");
-    }
+    private void VerCalendario() => Navigation.NavigateTo("/calendario");
 
-    private void NuevoDia()
-    {
-        Navigation.NavigateTo("/diasnohables/crear");
-    }
+    private void NuevoDia() => Navigation.NavigateTo("/diasnohables/crear");
 
-    private void EditarDia(int id)
-    {
-        Navigation.NavigateTo($"/diasnohables/editar/{id}");
-    }
+    private void EditarDia(int id) => Navigation.NavigateTo($"/diasnohables/editar/{id}");
 
     private async Task EliminarDia(DiasNoHabile dia)
     {
-        var confirmed = await JS.InvokeAsync<bool>("confirm", $"¿Está seguro de eliminar el día no hábil del {dia.Fecha.ToString("dd/MM/yyyy")}?");
+        var confirmed = await JS.InvokeAsync<bool>("confirm", $"¿Está seguro de eliminar el día no hábil del {dia.Fecha:dd/MM/yyyy}?");
+        if (!confirmed) return;
 
-        if (confirmed)
-        {
-            DbContext.DiasNoHabiles.Remove(dia);
-            await DbContext.SaveChangesAsync();
-            ToastService.ShowSuccess("Día no hábil eliminado exitosamente");
-            await CargarDias();
-            Buscar();
-        }
+        ToastService.Mostrar(await Dias.EliminarAsync(dia.IdDiaNoHabil));
+        await CargarDias();
     }
 }

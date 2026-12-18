@@ -1,12 +1,11 @@
 @page "/calendarios"
 @using Microsoft.AspNetCore.Authorization
-@using Microsoft.EntityFrameworkCore
 @using SGCP.Models
-@inject SgcpDbContext DbContext
+@inject CalendarioService CalendarioSrv
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject IToastService ToastService
-@attribute [Authorize(Roles = "Administrador,Consultor")]
+@attribute [Authorize]
 
 <PageTitle>Calendarios FIAD</PageTitle>
 
@@ -42,7 +41,11 @@
                     Existen: @(calendariosFiltrados?.Count ?? 0) calendarios.
                 </MudText>
 
-                @if (calendarios == null)
+                @if (errorCarga)
+                {
+                    <MudAlert Severity="Severity.Error">No fue posible cargar la información de calendarios. Intente de nuevo más tarde.</MudAlert>
+                }
+                else if (calendarios == null)
                 {
                     <MudProgressCircular Color="Color.Success" Indeterminate="true" />
                 }
@@ -51,6 +54,7 @@
                     <MudTable Items="@(new List<CalendariosFiad>())" Elevation="0" Style="border: 1px solid #e0e0e0;">
                         <HeaderContent>
                             <MudTh Style="background-color: #f5f5f5; font-weight: 600;">NOMBRE</MudTh>
+                            <MudTh Style="background-color: #f5f5f5; font-weight: 600;">AÑO</MudTh>
                             <MudTh Style="background-color: #f5f5f5; font-weight: 600;">ESTADO</MudTh>
                             <AuthorizeView Roles="Administrador">
                                 <Authorized>
@@ -71,6 +75,7 @@
                     <MudTable Items="@calendariosFiltrados" Elevation="0" Style="border: 1px solid #e0e0e0;">
                         <HeaderContent>
                             <MudTh Style="background-color: #f5f5f5; font-weight: 600;">NOMBRE</MudTh>
+                            <MudTh Style="background-color: #f5f5f5; font-weight: 600;">AÑO</MudTh>
                             <MudTh Style="background-color: #f5f5f5; font-weight: 600;">ESTADO</MudTh>
                             <AuthorizeView Roles="Administrador">
                                 <Authorized>
@@ -80,6 +85,7 @@
                         </HeaderContent>
                         <RowTemplate>
                             <MudTd DataLabel="NOMBRE">@context.NombreCalendario</MudTd>
+                            <MudTd DataLabel="AÑO">@(context.Anio?.ToString() ?? "—")</MudTd>
                             <MudTd DataLabel="ESTADO">
                                 <MudChip T="string" Size="Size.Small" Color="@(context.EstadoCalendario == "Activo" ? Color.Success : Color.Default)">
                                     @context.EstadoCalendario
@@ -89,9 +95,9 @@
                                 <Authorized>
                                     <MudTd DataLabel="ACCIONES">
                                         <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small"
-                                                       OnClick="@(() => EditarCalendario(context.IdCalendario))" />
+                                                       OnClick="@(() => EditarCalendario(context.IdCalendario))" aria-label="Editar calendario" />
                                         <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
-                                                       OnClick="@(() => EliminarCalendario(context))" />
+                                                       OnClick="@(() => EliminarCalendario(context))" aria-label="Eliminar calendario" />
                                     </MudTd>
                                 </Authorized>
                             </AuthorizeView>
@@ -105,6 +111,7 @@
     private List<CalendariosFiad>? calendarios;
     private List<CalendariosFiad> calendariosFiltrados = new();
     private string searchText = "";
+    private bool errorCarga;
 
     protected override async Task OnInitializedAsync()
     {
@@ -113,56 +120,42 @@
 
     private async Task CargarCalendarios()
     {
-        calendarios = await DbContext.CalendariosFiads.ToListAsync();
-        calendariosFiltrados = calendarios;
+        try
+        {
+            calendarios = await CalendarioSrv.ListarAsync();
+            errorCarga = false;
+            Buscar();
+        }
+        catch (Exception)
+        {
+            // RF-05 fracaso: no se muestran datos parciales.
+            calendarios = null;
+            errorCarga = true;
+        }
     }
 
     private void Buscar()
     {
         if (calendarios == null) return;
-
-        if (string.IsNullOrWhiteSpace(searchText))
-        {
-            calendariosFiltrados = calendarios;
-        }
-        else
-        {
-            calendariosFiltrados = calendarios
-                .Where(c => c.NombreCalendario.Contains(searchText, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-        }
+        calendariosFiltrados = string.IsNullOrWhiteSpace(searchText)
+            ? calendarios
+            : calendarios.Where(c => c.NombreCalendario.Contains(searchText, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
-    private void NuevoCalendario()
-    {
-        Navigation.NavigateTo("/calendarios/crear");
-    }
+    private void NuevoCalendario() => Navigation.NavigateTo("/calendarios/crear");
 
-    private void EditarCalendario(int id)
-    {
-        Navigation.NavigateTo($"/calendarios/editar/{id}");
-    }
+    private void EditarCalendario(int id) => Navigation.NavigateTo($"/calendarios/editar/{id}");
 
     private async Task EliminarCalendario(CalendariosFiad calendario)
     {
         var confirmed = await JS.InvokeAsync<bool>("confirm", $"¿Está seguro de eliminar el calendario {calendario.NombreCalendario}?");
+        if (!confirmed) return;
 
-        if (confirmed)
-        {
-            DbContext.CalendariosFiads.Remove(calendario);
-            await DbContext.SaveChangesAsync();
-            ToastService.ShowSuccess("Calendario eliminado exitosamente");
-            await CargarCalendarios();
-        }
+        ToastService.Mostrar(await CalendarioSrv.EliminarAsync(calendario.IdCalendario));
+        await CargarCalendarios();
     }
 
-    private void Regresar()
-    {
-        Navigation.NavigateTo("/");
-    }
+    private void Regresar() => Navigation.NavigateTo("/");
 
-    private void VerCalendario()
-    {
-        Navigation.NavigateTo("/calendario");
-    }
+    private void VerCalendario() => Navigation.NavigateTo("/calendario");
 }
